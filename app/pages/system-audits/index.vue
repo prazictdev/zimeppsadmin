@@ -7,6 +7,7 @@
         <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
           <div class="flex items-center gap-3"><div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon name="lucide:scan-search" class="h-5 w-5" /></div><div><h1 class="text-xl font-bold sm:text-2xl">System procurement audit</h1><p class="text-sm text-base-content/55">Trace procurement activity across every entity from APP line to award.</p></div></div>
           <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            <NuxtLink to="/tenders" class="btn btn-primary btn-sm"><Icon name="lucide:layout-dashboard" class="h-4 w-4" />Tender dashboard</NuxtLink>
             <label class="input input-sm w-full sm:w-64"><Icon name="lucide:search" class="h-4 w-4 opacity-50" /><input v-model.trim="search" type="search" placeholder="Search records" /></label>
             <select v-model="companyUuid" class="select select-sm w-full sm:w-56"><option value="">All procurement entities</option><option v-for="company in companies" :key="company.uuid" :value="company.uuid">{{ company.name }}</option></select>
             <select v-model.number="year" class="select select-sm w-full sm:w-28"><option v-for="option in years" :key="option" :value="option">{{ option }}</option></select>

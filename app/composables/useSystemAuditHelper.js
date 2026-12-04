@@ -15,6 +15,7 @@ export const useSystemAuditHelper = () => {
   return {
     companies: () => request(`${base}/companies`),
     getUtilization: params => request(`${base}/utilization${query(params)}`),
+    listTenders: params => request(`${base}/tenders${query(params)}`),
     listAppItems: params => request(`${base}/app-items${query(params)}`),
     getAppItem: uuid => request(`${base}/app-items/${uuid}`),
     getTender: uuid => request(`${base}/tenders/${uuid}`),
