@@ -15,7 +15,7 @@
       <p v-if="pageError" class="alert alert-error" role="alert">{{ pageError }}</p>
       <div class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
         <table class="table">
-          <thead><tr><th>Group</th><th>Requirements</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
+          <thead><tr><th>Group</th><th>Parameters</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
           <tbody>
             <tr v-if="loading"><td colspan="4">Loading groups…</td></tr>
             <tr v-else-if="!groups.length"><td colspan="4">No affirmative groups have been configured.</td></tr>
@@ -25,15 +25,20 @@
                 <p v-if="group.description" class="max-w-md whitespace-pre-line text-sm text-base-content/70">{{ group.description }}</p>
               </td>
               <td>
-                <ul class="space-y-1">
+                <p v-if="!group.requirements.length" class="text-sm text-base-content/65">No parameters yet</p>
+                <ul v-else class="space-y-1">
                   <li v-for="(rule, index) in group.requirements" :key="index">{{ rule.label }} <span class="text-xs text-base-content/65">· {{ rule.type === 'document' ? 'Document' : `At least ${rule.minimum_percentage}%` }}</span></li>
                 </ul>
               </td>
-              <td><span class="badge badge-sm" :class="group.active ? 'badge-success badge-soft' : 'badge-ghost'">{{ group.active ? 'Active' : 'Archived' }}</span></td>
+              <td>
+                <span class="badge badge-sm" :class="statusStyle[group.status]">{{ statusLabel[group.status] }}</span>
+              </td>
               <td class="text-right">
                 <button v-if="canReview" class="btn btn-ghost btn-sm" type="button" @click="openDeclarations(group)">Declarations</button>
                 <button v-if="canEdit" class="btn btn-ghost btn-sm" type="button" @click="openEditor(group)">Edit</button>
-                <button v-if="canDelete && group.active" class="btn btn-ghost btn-sm text-error" type="button" :disabled="archiving" @click="archive(group)">Archive</button>
+                <button v-if="canEdit" class="btn btn-outline btn-sm" type="button" @click="openParameters(group)">Parameters</button>
+                <button v-if="canEdit && group.status !== 'ACTIVE' && group.requirements.length" class="btn btn-primary btn-sm" type="button" :disabled="changingStatus" @click="activate(group)">Activate</button>
+                <button v-if="canDelete && group.status !== 'ARCHIVED'" class="btn btn-ghost btn-sm text-error" type="button" :disabled="changingStatus" @click="archive(group)">Archive</button>
               </td>
             </tr>
           </tbody>
@@ -42,8 +47,9 @@
     </template>
 
     <dialog ref="editor" class="modal" aria-labelledby="affirmative-group-editor" @cancel="preventCancelWhileSaving">
-      <form class="modal-box max-w-2xl space-y-4" @submit.prevent="save">
+      <form class="modal-box max-w-lg space-y-4" @submit.prevent="save">
         <h2 id="affirmative-group-editor" class="text-xl font-bold">{{ editing ? 'Edit affirmative group' : 'Add affirmative group' }}</h2>
+        <p v-if="!editing" class="text-sm text-base-content/70">Save the group as a draft, then use Parameters to set its eligibility rules.</p>
         <p v-if="formError" class="alert alert-error" role="alert">{{ formError }}</p>
         <label class="fieldset">
           <span class="fieldset-legend">Group name</span>
@@ -53,55 +59,65 @@
           <span class="fieldset-legend">Description</span>
           <textarea v-model.trim="form.description" class="textarea w-full" maxlength="1000" rows="2" />
         </label>
-        <label class="label">
-          <input v-model="form.active" class="checkbox" type="checkbox" /> Show this group to suppliers
-        </label>
+        <div class="modal-action">
+          <button type="button" class="btn" :disabled="saving" @click="editor.close()">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Saving…' : editing ? 'Save changes' : 'Save draft' }}</button>
+        </div>
+      </form>
+    </dialog>
 
+    <dialog ref="parametersDialog" class="modal" aria-labelledby="affirmative-group-parameters" @cancel="preventCancelWhileSaving">
+      <form class="modal-box max-w-2xl space-y-4" @submit.prevent="saveParameters">
+        <h2 id="affirmative-group-parameters" class="text-xl font-bold">{{ parameterGroup?.name }} parameters</h2>
+        <p v-if="formError" class="alert alert-error" role="alert">{{ formError }}</p>
         <section class="space-y-3" aria-labelledby="group-requirements">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="group-requirements" class="font-semibold">Requirements</h3>
-            <button type="button" class="btn btn-sm" :disabled="form.requirements.length >= 10" @click="addRule">Add requirement</button>
+            <h3 id="group-requirements" class="font-semibold">Eligibility rules</h3>
+            <button type="button" class="btn btn-sm" :disabled="parameters.length >= 10 || saving" @click="addRule">Add parameter</button>
           </div>
-          <p class="text-sm text-base-content/70">Suppliers must meet every requirement in this group.</p>
-          <fieldset v-for="(rule, index) in form.requirements" :key="rule.key" class="fieldset rounded-box border border-base-300 p-3">
-            <legend class="fieldset-legend">Requirement {{ index + 1 }}</legend>
+          <p class="text-sm text-base-content/70">Suppliers must meet every saved parameter. {{ parameterGroup?.status === 'ACTIVE' ? 'Changes apply to future declarations as soon as you save.' : 'Activate the group when it is ready to appear in supplier registration.' }}</p>
+          <p v-if="!parameters.length" class="rounded-box border border-dashed border-base-300 p-4 text-sm text-base-content/70">No parameters have been added yet.</p>
+          <fieldset v-for="(rule, index) in parameters" :key="rule.key" class="fieldset rounded-box border border-base-300 p-3" :disabled="saving">
+            <legend class="fieldset-legend">Parameter {{ index + 1 }}</legend>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="fieldset">
                 <span class="fieldset-legend">Type</span>
                 <select v-model="rule.type" class="select w-full">
-                  <option value="ownership">Shareholder ownership</option>
-                  <option value="document">Supporting document</option>
+                  <option value="document">Document upload</option>
+                  <option value="gender">Gender and ownership percentage</option>
+                  <option value="age">Age and ownership percentage</option>
+                  <option v-if="rule.originalType === 'ownership'" value="ownership">Combined gender and age (existing rule)</option>
                 </select>
               </label>
               <label class="fieldset">
-                <span class="fieldset-legend">{{ rule.type === 'document' ? 'Document name' : 'Requirement name' }}</span>
+                <span class="fieldset-legend">{{ rule.type === 'document' ? 'Document name' : 'Parameter name' }}</span>
                 <input v-model.trim="rule.label" class="input w-full" required maxlength="160" />
               </label>
             </div>
-            <div v-if="rule.type === 'ownership'" class="grid gap-3 sm:grid-cols-3">
+            <div v-if="rule.type !== 'document'" class="grid gap-3 sm:grid-cols-3">
               <label class="fieldset">
                 <span class="fieldset-legend">Minimum ownership (%)</span>
                 <input v-model.number="rule.minimum_percentage" type="number" min="0.01" max="100" step="0.01" class="input w-full" required />
               </label>
-              <label class="fieldset">
+              <label v-if="rule.type === 'gender' || rule.type === 'ownership'" class="fieldset">
                 <span class="fieldset-legend">Gender</span>
-                <select v-model="rule.gender" class="select w-full">
-                  <option value="">Any</option>
+                <select v-model="rule.gender" class="select w-full" required>
+                  <option value="" disabled>Select gender</option>
                   <option value="female">Female</option><option value="male">Male</option><option value="other">Other</option>
                 </select>
               </label>
-              <label class="fieldset">
-                <span class="fieldset-legend">Age under (optional)</span>
-                <input v-model.number="rule.age_under" type="number" min="1" max="120" class="input w-full" />
+              <label v-if="rule.type === 'age' || rule.type === 'ownership'" class="fieldset">
+                <span class="fieldset-legend">Age under</span>
+                <input v-model.number="rule.age_under" type="number" min="1" max="120" class="input w-full" required />
               </label>
             </div>
-            <button v-if="form.requirements.length > 1" type="button" class="btn btn-ghost btn-sm justify-self-end text-error" @click="form.requirements.splice(index, 1)">Remove requirement</button>
+            <button type="button" class="btn btn-ghost btn-sm justify-self-end text-error" @click="parameters.splice(index, 1)">Remove parameter</button>
           </fieldset>
         </section>
 
         <div class="modal-action">
-          <button type="button" class="btn" :disabled="saving" @click="editor.close()">Cancel</button>
-          <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Saving…' : 'Save group' }}</button>
+          <button type="button" class="btn" :disabled="saving" @click="parametersDialog.close()">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Saving…' : 'Save parameters' }}</button>
         </div>
       </form>
     </dialog>
@@ -148,12 +164,17 @@ const endpoint = '/api/v1/affirmative-groups';
 const groups = ref([]);
 const loading = ref(false);
 const saving = ref(false);
-const archiving = ref(false);
+const changingStatus = ref(false);
 const pageError = ref('');
 const formError = ref('');
 const editor = ref(null);
 const editing = ref(null);
-const form = reactive({ name: '', description: '', active: true, requirements: [] });
+const form = reactive({ name: '', description: '' });
+const parametersDialog = ref(null);
+const parameterGroup = ref(null);
+const parameters = ref([]);
+const statusLabel = { DRAFT: 'Draft', ACTIVE: 'Active', ARCHIVED: 'Archived' };
+const statusStyle = { DRAFT: 'badge-warning badge-soft', ACTIVE: 'badge-success badge-soft', ARCHIVED: 'badge-ghost' };
 const declarationsDialog = ref(null);
 const reviewingGroup = ref(null);
 const declarations = ref({ data: [], current_page: 1, last_page: 1 });
@@ -179,11 +200,29 @@ async function load() {
 }
 
 function newRule(rule = {}) {
-  return { type: 'ownership', label: '', minimum_percentage: '', gender: '', age_under: '', ...rule, key: ++nextRuleKey };
+  const type = rule.type === 'ownership'
+    ? rule.gender && rule.age_under ? 'ownership' : rule.gender ? 'gender' : 'age'
+    : rule.type ?? 'document';
+  return {
+    type,
+    originalType: type,
+    label: rule.label ?? '',
+    minimum_percentage: rule.minimum_percentage ?? '',
+    gender: rule.gender ?? '',
+    age_under: rule.age_under ?? '',
+    key: ++nextRuleKey,
+  };
 }
 
 function addRule() {
-  form.requirements.push(newRule());
+  parameters.value.push(newRule());
+}
+
+function openParameters(group) {
+  parameterGroup.value = group;
+  parameters.value = group.requirements.map(newRule);
+  formError.value = '';
+  parametersDialog.value.showModal();
 }
 
 function openEditor(group = null) {
@@ -192,8 +231,6 @@ function openEditor(group = null) {
   Object.assign(form, {
     name: group?.name ?? '',
     description: group?.description ?? '',
-    active: group?.active ?? true,
-    requirements: group ? group.requirements.map(newRule) : [newRule()],
   });
   editor.value.showModal();
 }
@@ -208,14 +245,9 @@ async function save() {
   saving.value = true;
   formError.value = '';
   try {
-    const requirements = form.requirements.map(({ type, label, minimum_percentage, gender, age_under }) =>
-      type === 'document' ? { type, label } : {
-        type, label, minimum_percentage, gender: gender || null, age_under: age_under || null,
-      },
-    );
     await client(uuid ? `${endpoint}/${uuid}` : endpoint, {
       method: uuid ? 'PUT' : 'POST',
-      body: { name: form.name, description: form.description || null, active: form.active, requirements },
+      body: { name: form.name, description: form.description || null },
     });
     editor.value.close();
     await load();
@@ -226,16 +258,55 @@ async function save() {
   }
 }
 
+async function saveParameters() {
+  if (!parameterGroup.value || !canEdit.value || saving.value) return;
+  saving.value = true;
+  formError.value = '';
+  try {
+    const requirements = parameters.value.map(({ type, label, minimum_percentage, gender, age_under }) => ({
+      type,
+      label,
+      ...(type !== 'document' && { minimum_percentage }),
+      ...(['gender', 'ownership'].includes(type) && { gender }),
+      ...(['age', 'ownership'].includes(type) && { age_under }),
+    }));
+    await client(`${endpoint}/${parameterGroup.value.uuid}/parameters`, {
+      method: 'PUT',
+      body: { requirements },
+    });
+    parametersDialog.value.close();
+    await load();
+  } catch (error) {
+    formError.value = errorText(error, 'Could not save the parameters.');
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function activate(group) {
+  if (!canEdit.value || changingStatus.value) return;
+  changingStatus.value = true;
+  pageError.value = '';
+  try {
+    await client(`${endpoint}/${group.uuid}/activate`, { method: 'POST' });
+    await load();
+  } catch (error) {
+    pageError.value = errorText(error, 'Could not activate the group.');
+  } finally {
+    changingStatus.value = false;
+  }
+}
+
 async function archive(group) {
-  if (!canDelete.value || archiving.value || !window.confirm(`Archive “${group.name}”?`)) return;
-  archiving.value = true;
+  if (!canDelete.value || changingStatus.value || !window.confirm(`Archive “${group.name}”?`)) return;
+  changingStatus.value = true;
   try {
     await client(`${endpoint}/${group.uuid}`, { method: 'DELETE' });
     await load();
   } catch (error) {
     pageError.value = errorText(error, 'Could not archive the group.');
   } finally {
-    archiving.value = false;
+    changingStatus.value = false;
   }
 }
 
