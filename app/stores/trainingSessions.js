@@ -5,7 +5,7 @@ export const useTrainingSessionStore = defineStore('trainingSessions', () => {
   const loading = ref(false);
   const creating = ref(false);
   const toast = useToast();
-  const { getTrainingSessions, getTrainingSession, createTrainingSession, deactivateTrainingSession, resetTrainingUserPassword } = useTrainingSessionHelper();
+  const { getTrainingSessions, getTrainingSession, createTrainingSession, deactivateTrainingSession, resetTrainingUserPassword, extendTrainingSession } = useTrainingSessionHelper();
 
   const messageFrom = (error, fallback) =>
     error?.data?.message || error?.message || fallback;
@@ -107,5 +107,24 @@ export const useTrainingSessionStore = defineStore('trainingSessions', () => {
     return true;
   };
 
-  return { sessions, loading, creating, fetchAll, findOne, create, deactivate, resetPassword };
+  const extend = async (uuid, days) => {
+    const { data, error } = await extendTrainingSession(uuid, days);
+    if (error.value) {
+      const errors = error.value?.data?.errors;
+      return errors?.validity_period_days?.[0] || errors?.training_session?.[0]
+        || messageFrom(error.value, 'Please try again.');
+    }
+
+    const updated = data.value.data;
+    sessions.value = sessions.value.map((session) => session.uuid === uuid ? updated : session);
+    toast.success({
+      title: 'Training session extended',
+      message: data.value.message,
+      position: 'topRight',
+      layout: 2,
+    });
+    return null;
+  };
+
+  return { sessions, loading, creating, fetchAll, findOne, create, deactivate, resetPassword, extend };
 });

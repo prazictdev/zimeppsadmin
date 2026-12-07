@@ -47,5 +47,17 @@ export const useTrainingSessionHelper = () => {
     }
   };
 
-  return { getTrainingSessions, getTrainingSession, createTrainingSession, deactivateTrainingSession, resetTrainingUserPassword };
+  const extendTrainingSession = async (uuid, days) => {
+    try {
+      const data = await client(`${baseUrl}/${uuid}/extend`, {
+        method: 'POST',
+        body: { validity_period_days: days },
+      });
+      return { data: ref(data), error: ref(null) };
+    } catch (error) {
+      return { data: ref(null), error: ref(error) };
+    }
+  };
+
+  return { getTrainingSessions, getTrainingSession, createTrainingSession, deactivateTrainingSession, resetTrainingUserPassword, extendTrainingSession };
 };

@@ -71,7 +71,7 @@
                 <td>{{ formatDate(session.expires_at || session.valid_until) }}</td>
                 <td>
                   <span class="badge badge-sm" :class="isActive(session) ? 'badge-success badge-soft' : 'badge-ghost'">
-                    {{ isActive(session) ? 'Active' : 'Expired' }}
+                    {{ session.status === 'DEACTIVATED' ? 'Deactivated' : isActive(session) ? 'Active' : 'Expired' }}
                   </span>
                 </td>
                 <td class="text-right">
@@ -81,6 +81,9 @@
                     </button>
                     <button v-if="canDelete && isActive(session)" class="btn btn-ghost btn-sm text-error" type="button" @click="deactivate(session)">
                       <Icon name="lucide:user-x" /> Deactivate
+                    </button>
+                    <button v-if="canExtend && isExpired(session)" class="btn btn-ghost btn-sm" type="button" @click="openExtension(session)">
+                      <Icon name="lucide:calendar-plus" /> Extend
                     </button>
                   </div>
                 </td>
@@ -95,6 +98,20 @@
         </div>
       </div>
     </div>
+
+    <dialog ref="extensionDialog" class="modal" aria-labelledby="extension-title" @cancel="onExtensionCancel">
+      <form class="modal-box" @submit.prevent="extendSession">
+        <h2 id="extension-title" class="text-xl font-bold">Extend training session</h2>
+        <p class="mt-2 text-sm">Restore sign-in access for the existing training accounts in <strong>{{ extensionTarget?.session_name }}</strong>.</p>
+        <label for="extension-days" class="mt-4 block text-sm font-medium">Days from now</label>
+        <input id="extension-days" v-model.number="extensionDays" type="number" min="1" max="365" required class="input mt-1 w-full" :disabled="extending" />
+        <p v-if="extensionError" class="mt-2 text-sm text-error" role="alert">{{ extensionError }}</p>
+        <div class="modal-action">
+          <button type="button" class="btn" :disabled="extending" @click="extensionDialog?.close()">Cancel</button>
+          <button type="submit" class="btn btn-primary" :disabled="extending">{{ extending ? 'Extending…' : 'Extend session' }}</button>
+        </div>
+      </form>
+    </dialog>
 
     <dialog ref="detailsDialog" class="modal">
       <div class="modal-box max-w-4xl">
@@ -144,6 +161,7 @@
 const props = defineProps({
   canAdd: { type: Boolean, default: false },
   canEdit: { type: Boolean, default: false },
+  canExtend: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false },
 });
 
@@ -154,6 +172,11 @@ const details = ref(null);
 const detailsLoading = ref(false);
 const resettingAccountId = ref(null);
 const detailsDialog = ref(null);
+const extensionDialog = ref(null);
+const extensionTarget = ref(null);
+const extensionDays = ref(7);
+const extensionError = ref('');
+const extending = ref(false);
 
 const filteredSessions = computed(() => {
   const needle = search.value.toLowerCase();
@@ -170,6 +193,31 @@ function expiry(session) {
 function isActive(session) {
   const status = session.effective_status || session.status;
   return status === 'ACTIVE' && Boolean(expiry(session)) && new Date(expiry(session)).getTime() > Date.now();
+}
+function isExpired(session) {
+  if (session.status === 'DEACTIVATED') return false;
+  const status = session.effective_status || session.status;
+  return status === 'EXPIRED' || (status === 'ACTIVE' && Boolean(expiry(session)) && !isActive(session));
+}
+function openExtension(session) {
+  extensionTarget.value = session;
+  extensionDays.value = 7;
+  extensionError.value = '';
+  extensionDialog.value?.showModal();
+}
+function onExtensionCancel(event) {
+  if (extending.value) event.preventDefault();
+}
+async function extendSession() {
+  if (!props.canExtend || !extensionTarget.value || extending.value) return;
+  extending.value = true;
+  extensionError.value = '';
+  try {
+    extensionError.value = await store.extend(extensionTarget.value.uuid, extensionDays.value);
+    if (!extensionError.value) extensionDialog.value?.close();
+  } finally {
+    extending.value = false;
+  }
 }
 function userCount(session) {
   return Number(session.number_of_users ?? session.accounts_count ?? session.training_accounts_count ?? session.users_count ?? 0);
