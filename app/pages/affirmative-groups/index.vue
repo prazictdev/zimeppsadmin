@@ -1,54 +1,86 @@
 <template>
-  <main class="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
-    <header class="flex flex-wrap items-center justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5">
-      <div>
-        <h1 class="text-2xl font-bold">Affirmative groups</h1>
-        <p class="mt-1 text-sm text-base-content/70">Set the ownership and evidence requirements suppliers must meet when declaring a group.</p>
+  <main class="p-6">
+    <div class="card outline card-xs outline-1 outline-base-200">
+      <div class="card-body">
+        <nav class="breadcrumbs text-sm" aria-label="Breadcrumb">
+          <ul>
+            <li><NuxtLink to="/">Home</NuxtLink></li>
+            <li aria-current="page">Affirmative Groups</li>
+          </ul>
+        </nav>
       </div>
-      <button v-if="canAdd" class="btn btn-primary" type="button" @click="openEditor()">
-        <Icon name="lucide:plus" /> Add group
-      </button>
-    </header>
+    </div>
 
-    <p v-if="!canAccess" class="alert alert-warning" role="alert">You do not have permission to view affirmative groups.</p>
-    <template v-else>
-      <p v-if="pageError" class="alert alert-error" role="alert">{{ pageError }}</p>
-      <div class="overflow-x-auto rounded-box border border-base-300 bg-base-100">
-        <table class="table">
-          <thead><tr><th>Group</th><th>Parameters</th><th>Status</th><th class="text-right">Actions</th></tr></thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="4">Loading groups…</td></tr>
-            <tr v-else-if="!groups.length"><td colspan="4">No affirmative groups have been configured.</td></tr>
-            <tr v-for="group in groups" :key="group.uuid">
-              <td>
-                <p class="font-semibold">{{ group.name }}</p>
-                <p v-if="group.description" class="max-w-md whitespace-pre-line text-sm text-base-content/70">{{ group.description }}</p>
-              </td>
-              <td>
-                <p v-if="!group.requirements.length" class="text-sm text-base-content/65">No parameters yet</p>
-                <ul v-else class="space-y-1">
-                  <li v-for="(rule, index) in group.requirements" :key="index">{{ rule.label }} <span class="text-xs text-base-content/65">· {{ rule.type === 'document' ? 'Document' : `At least ${rule.minimum_percentage}%` }}</span></li>
-                </ul>
-              </td>
-              <td>
-                <span class="badge badge-sm" :class="statusStyle[group.status]">{{ statusLabel[group.status] }}</span>
-              </td>
-              <td class="text-right">
-                <button v-if="canReview" class="btn btn-ghost btn-sm" type="button" @click="openDeclarations(group)">Declarations</button>
-                <button v-if="canEdit" class="btn btn-ghost btn-sm" type="button" @click="openEditor(group)">Edit</button>
-                <button v-if="canEdit" class="btn btn-outline btn-sm" type="button" @click="openParameters(group)">Parameters</button>
-                <button v-if="canEdit && group.status !== 'ACTIVE' && group.requirements.length" class="btn btn-primary btn-sm" type="button" :disabled="changingStatus" @click="activate(group)">Activate</button>
-                <button v-if="canDelete && group.status !== 'ARCHIVED'" class="btn btn-ghost btn-sm text-error" type="button" :disabled="changingStatus" @click="archive(group)">Archive</button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <div v-if="!canAccess" class="alert alert-error mt-3" role="alert">
+      <Icon name="lucide:alert-circle" />
+      <span>You do not have permission to access this page.</span>
+    </div>
+    <section v-else class="card mt-3 border border-base-200">
+      <div class="card-body">
+        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 pb-2">
+          <div>
+            <h1 class="text-lg font-bold">Affirmative Groups</h1>
+            <p class="text-xs text-base-content/65">Set which groups suppliers can select during registration and the requirements for each group.</p>
+          </div>
+          <button v-if="canAdd" class="btn btn-success btn-sm" type="button" @click="openEditor()">
+            <Icon name="lucide:plus" /> New Affirmative Group
+          </button>
+        </header>
+        <p v-if="pageError" class="alert alert-error" role="alert">{{ pageError }}</p>
+        <div v-if="loading" class="flex justify-center py-10" role="status" aria-label="Loading affirmative groups">
+          <span class="loading loading-spinner loading-lg" />
+        </div>
+        <template v-else>
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <input v-model.trim="search" type="search" class="input input-bordered w-full max-w-xs" placeholder="Search affirmative groups..." aria-label="Search affirmative groups" />
+            <select v-model="statusFilter" class="select select-bordered max-w-xs" aria-label="Filter by status">
+              <option value="">All statuses</option>
+              <option v-for="(label, status) in statusLabel" :key="status" :value="status">{{ label }}</option>
+            </select>
+          </div>
+          <div class="mt-3 overflow-x-auto">
+            <table class="table table-zebra w-full">
+              <thead><tr><th scope="col">#</th><th scope="col">Group</th><th scope="col">Parameters</th><th scope="col">Status</th><th scope="col" class="text-right">Actions</th></tr></thead>
+              <tbody>
+                <tr v-if="!filteredGroups.length"><td colspan="5" class="text-center text-base-content/60">{{ groups.length ? 'No groups match your filters.' : 'No affirmative groups have been configured.' }}</td></tr>
+                <tr v-for="(group, index) in filteredGroups" :key="group.uuid">
+                  <td>{{ index + 1 }}</td>
+                  <td>
+                    <p class="font-semibold">{{ group.name }}</p>
+                    <p v-if="group.description" class="max-w-md whitespace-pre-line text-sm text-base-content/70">{{ group.description }}</p>
+                  </td>
+                  <td>
+                    <p v-if="!group.requirements.length" class="text-sm text-base-content/65">No parameters yet</p>
+                    <ul v-else class="space-y-1">
+                      <li v-for="(rule, index) in group.requirements" :key="index">{{ rule.label }} <span class="text-xs text-base-content/65">· {{ rule.type === 'document' ? 'Document' : `At least ${rule.minimum_percentage}%` }}</span></li>
+                    </ul>
+                  </td>
+                  <td>
+                    <span class="badge badge-sm" :class="statusStyle[group.status]">{{ statusLabel[group.status] }}</span>
+                  </td>
+                  <td class="text-right">
+                    <div class="flex flex-wrap justify-end gap-2">
+                      <button v-if="canReview" class="btn btn-outline btn-sm" type="button" @click="openDeclarations(group)"><Icon name="lucide:inbox" /> Supplier declarations</button>
+                      <button v-if="canEdit" class="btn btn-info btn-sm" type="button" @click="openEditor(group)"><Icon name="lucide:edit" /> Edit</button>
+                      <button v-if="canEdit" class="btn btn-outline btn-sm" type="button" @click="openParameters(group)"><Icon name="lucide:sliders-horizontal" /> Parameters</button>
+                      <button v-if="canEdit && group.status !== 'ACTIVE' && group.requirements.length" class="btn btn-success btn-sm" type="button" :disabled="changingStatus" @click="activate(group)"><Icon name="lucide:check" /> Activate</button>
+                      <button v-if="canDelete && group.status !== 'ARCHIVED'" class="btn btn-warning btn-sm" type="button" :disabled="changingStatus" @click="openArchive(group)"><Icon name="lucide:archive" /> Archive</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
       </div>
-    </template>
+    </section>
 
     <dialog ref="editor" class="modal" aria-labelledby="affirmative-group-editor" @cancel="preventCancelWhileSaving">
       <form class="modal-box max-w-lg space-y-4" @submit.prevent="save">
-        <h2 id="affirmative-group-editor" class="text-xl font-bold">{{ editing ? 'Edit affirmative group' : 'Add affirmative group' }}</h2>
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="affirmative-group-editor" class="text-lg font-bold">{{ editing ? 'Edit Affirmative Group' : 'New Affirmative Group' }}</h2>
+          <button type="button" class="btn btn-ghost btn-circle" aria-label="Close" :disabled="saving" @click="editor.close()"><Icon name="lucide:x" /></button>
+        </div>
         <p v-if="!editing" class="text-sm text-base-content/70">Save the group as a draft, then use Parameters to set its eligibility rules.</p>
         <p v-if="formError" class="alert alert-error" role="alert">{{ formError }}</p>
         <label class="fieldset">
@@ -68,7 +100,10 @@
 
     <dialog ref="parametersDialog" class="modal" aria-labelledby="affirmative-group-parameters" @cancel="preventCancelWhileSaving">
       <form class="modal-box max-w-2xl space-y-4" @submit.prevent="saveParameters">
-        <h2 id="affirmative-group-parameters" class="text-xl font-bold">{{ parameterGroup?.name }} parameters</h2>
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="affirmative-group-parameters" class="text-lg font-bold">Parameters for {{ parameterGroup?.name }}</h2>
+          <button type="button" class="btn btn-ghost btn-circle" aria-label="Close" :disabled="saving" @click="parametersDialog.close()"><Icon name="lucide:x" /></button>
+        </div>
         <p v-if="formError" class="alert alert-error" role="alert">{{ formError }}</p>
         <section class="space-y-3" aria-labelledby="group-requirements">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -122,28 +157,68 @@
       </form>
     </dialog>
 
+    <dialog ref="archiveDialog" class="modal" aria-labelledby="archive-group-title" @cancel="preventCancelWhileChangingStatus">
+      <div class="modal-box">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="archive-group-title" class="text-lg font-bold">Archive Affirmative Group</h2>
+          <button type="button" class="btn btn-ghost btn-circle" aria-label="Close" :disabled="changingStatus" @click="archiveDialog.close()"><Icon name="lucide:x" /></button>
+        </div>
+        <p class="py-4 text-sm">Suppliers will no longer be able to select <strong>{{ archiveGroup?.name }}</strong> during registration. Existing declarations will be kept.</p>
+        <p v-if="archiveError" class="alert alert-error" role="alert">{{ archiveError }}</p>
+        <div class="modal-action">
+          <button type="button" class="btn" :disabled="changingStatus" @click="archiveDialog.close()">Cancel</button>
+          <button type="button" class="btn btn-warning" :disabled="changingStatus" @click="archive">{{ changingStatus ? 'Archiving…' : 'Archive' }}</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog ref="declarationsDialog" class="modal" aria-labelledby="group-declarations-title">
-      <div class="modal-box max-w-3xl space-y-4">
-        <h2 id="group-declarations-title" class="text-xl font-bold">{{ reviewingGroup?.name }} declarations</h2>
+      <div class="modal-box max-w-4xl space-y-4">
+        <header class="flex items-start justify-between gap-3 border-b border-base-200 pb-2">
+          <div>
+            <h2 id="group-declarations-title" class="text-lg font-bold">Supplier Declarations</h2>
+            <p class="text-sm font-medium">{{ reviewingGroup?.name }}</p>
+            <p class="mt-1 text-sm text-base-content/65">A declaration records a supplier’s claim that it qualifies for this group and the supporting documents it submitted during registration.</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-circle shrink-0" aria-label="Close" @click="declarationsDialog.close()"><Icon name="lucide:x" /></button>
+        </header>
         <p v-if="reviewError" class="alert alert-error" role="alert">{{ reviewError }}</p>
-        <p v-if="reviewLoading">Loading declarations…</p>
-        <p v-else-if="!declarations.data.length">No declarations have been submitted.</p>
-        <ul v-else class="divide-y divide-base-300">
-          <li v-for="declaration in declarations.data" :key="declaration.id" class="py-3">
-            <p class="font-semibold">{{ declaration.company?.name }}</p>
-            <p class="text-sm text-base-content/70">{{ declaration.company?.regnumber }} · {{ new Date(declaration.declared_at).toLocaleDateString('en-ZW') }}</p>
-            <ul v-if="declaration.evidence.length" class="mt-2 space-y-1">
-              <li v-for="file in declaration.evidence" :key="file.index">
-                <button class="btn btn-ghost btn-sm" type="button" @click="viewEvidence(declaration.id, file.index)">
-                  <Icon name="lucide:file-text" /> {{ file.requirement }} · {{ file.name }}
-                </button>
-              </li>
-            </ul>
-          </li>
-        </ul>
-        <div class="modal-action justify-between">
-          <div class="flex gap-2">
+        <div v-if="reviewLoading" class="flex justify-center py-8" role="status" aria-label="Loading supplier declarations">
+          <span class="loading loading-spinner loading-lg" />
+        </div>
+        <div v-else class="overflow-x-auto">
+          <table class="table table-zebra w-full">
+            <thead><tr><th scope="col">Supplier</th><th scope="col">Submitted</th><th scope="col">Supporting documents</th></tr></thead>
+            <tbody>
+              <tr v-if="!declarations.data.length">
+                <td colspan="3" class="py-6 text-center text-base-content/65">
+                  {{ reviewLoadFailed ? 'Supplier declarations could not be loaded.' : reviewingGroup?.status === 'DRAFT' ? 'Activate this group before suppliers can select it during registration.' : 'No suppliers have submitted a declaration for this group.' }}
+                </td>
+              </tr>
+              <tr v-for="declaration in declarations.data" :key="declaration.id">
+                <td>
+                  <p class="font-semibold">{{ declaration.company?.name }}</p>
+                  <p class="text-xs text-base-content/65">{{ declaration.company?.regnumber }}</p>
+                </td>
+                <td class="whitespace-nowrap">{{ new Date(declaration.declared_at).toLocaleDateString('en-ZW') }}</td>
+                <td>
+                  <ul v-if="declaration.evidence.length" class="space-y-1">
+                    <li v-for="file in declaration.evidence" :key="file.index">
+                      <button class="btn btn-ghost btn-sm h-auto min-h-8 justify-start text-left" type="button" :title="file.name" @click="viewEvidence(declaration.id, file.index)">
+                        <Icon name="lucide:file-text" /> {{ file.requirement }}
+                      </button>
+                    </li>
+                  </ul>
+                  <span v-else class="text-sm text-base-content/65">No documents attached</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="modal-action items-center">
+          <div v-if="declarations.last_page > 1" class="mr-auto flex flex-wrap items-center gap-2">
             <button type="button" class="btn btn-sm" :disabled="reviewLoading || declarations.current_page <= 1" @click="loadDeclarations(declarations.current_page - 1)">Previous</button>
+            <span class="text-xs text-base-content/65">Page {{ declarations.current_page }} of {{ declarations.last_page }}</span>
             <button type="button" class="btn btn-sm" :disabled="reviewLoading || declarations.current_page >= declarations.last_page" @click="loadDeclarations(declarations.current_page + 1)">Next</button>
           </div>
           <form method="dialog"><button class="btn">Close</button></form>
@@ -162,6 +237,8 @@ const { canAccess, canAdd, canEdit, canDelete, can } = useCheckPermission('affir
 const canReview = computed(() => can('can.review.affirmativegroups'));
 const endpoint = '/api/v1/affirmative-groups';
 const groups = ref([]);
+const search = ref('');
+const statusFilter = ref('');
 const loading = ref(false);
 const saving = ref(false);
 const changingStatus = ref(false);
@@ -175,11 +252,23 @@ const parameterGroup = ref(null);
 const parameters = ref([]);
 const statusLabel = { DRAFT: 'Draft', ACTIVE: 'Active', ARCHIVED: 'Archived' };
 const statusStyle = { DRAFT: 'badge-warning badge-soft', ACTIVE: 'badge-success badge-soft', ARCHIVED: 'badge-ghost' };
+const filteredGroups = computed(() => {
+  const query = search.value.toLowerCase();
+  return groups.value.filter(group =>
+    (!statusFilter.value || group.status === statusFilter.value) &&
+    [group.name, group.description].some(field => field?.toLowerCase().includes(query)),
+  );
+});
+const archiveDialog = ref(null);
+const archiveGroup = ref(null);
+const archiveError = ref('');
 const declarationsDialog = ref(null);
 const reviewingGroup = ref(null);
 const declarations = ref({ data: [], current_page: 1, last_page: 1 });
 const reviewLoading = ref(false);
 const reviewError = ref('');
+const reviewLoadFailed = ref(false);
+let declarationRequest = 0;
 let nextRuleKey = 0;
 
 function errorText(error, fallback) {
@@ -297,14 +386,26 @@ async function activate(group) {
   }
 }
 
-async function archive(group) {
-  if (!canDelete.value || changingStatus.value || !window.confirm(`Archive “${group.name}”?`)) return;
+function openArchive(group) {
+  archiveGroup.value = group;
+  archiveError.value = '';
+  archiveDialog.value.showModal();
+}
+
+function preventCancelWhileChangingStatus(event) {
+  if (changingStatus.value) event.preventDefault();
+}
+
+async function archive() {
+  if (!canDelete.value || changingStatus.value || !archiveGroup.value) return;
   changingStatus.value = true;
+  archiveError.value = '';
   try {
-    await client(`${endpoint}/${group.uuid}`, { method: 'DELETE' });
+    await client(`${endpoint}/${archiveGroup.value.uuid}`, { method: 'DELETE' });
+    archiveDialog.value.close();
     await load();
   } catch (error) {
-    pageError.value = errorText(error, 'Could not archive the group.');
+    archiveError.value = errorText(error, 'Could not archive the group.');
   } finally {
     changingStatus.value = false;
   }
@@ -318,15 +419,20 @@ function openDeclarations(group) {
 }
 
 async function loadDeclarations(page) {
+  const requestId = ++declarationRequest;
   reviewLoading.value = true;
   reviewError.value = '';
+  reviewLoadFailed.value = false;
   try {
     const response = await client(`${endpoint}/${reviewingGroup.value.uuid}/declarations`, { query: { page } });
-    declarations.value = response.data;
+    if (requestId === declarationRequest) declarations.value = response.data;
   } catch (error) {
-    reviewError.value = errorText(error, 'Could not load declarations.');
+    if (requestId === declarationRequest) {
+      reviewError.value = errorText(error, 'Could not load declarations.');
+      reviewLoadFailed.value = true;
+    }
   } finally {
-    reviewLoading.value = false;
+    if (requestId === declarationRequest) reviewLoading.value = false;
   }
 }
 
