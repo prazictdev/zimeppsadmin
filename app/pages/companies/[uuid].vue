@@ -385,9 +385,10 @@
                 <thead>
                   <tr>
                     <th>Name</th>
-                    <th>Nationality</th>
-                    <th>ID Type</th>
-                    <th>ID Number</th>
+                    <th>Type</th>
+                    <th>Country</th>
+                    <th>Identifier Type</th>
+                    <th>Identifier Number</th>
                     <th class="text-right">Share %</th>
                     <th>Status</th>
                     <th>Rejection Reason</th>
@@ -396,9 +397,10 @@
                 <tbody>
                   <tr v-for="sh in profile.shareholders" :key="sh.id">
                     <td class="font-medium">{{ sh.name }}</td>
-                    <td class="text-sm">{{ sh.nationality ?? '—' }}</td>
-                    <td class="text-sm">{{ sh.identification_type ?? '—' }}</td>
-                    <td class="text-sm font-mono">{{ sh.identification_number ?? '—' }}</td>
+                    <td><span class="badge badge-sm badge-ghost">{{ sh.shareholder_type === 'company' ? 'Company' : 'Individual' }}</span></td>
+                    <td class="text-sm">{{ sh.shareholder_type === 'company' ? sh.country_of_registration : sh.nationality }}</td>
+                    <td class="text-sm">{{ sh.shareholder_type === 'company' ? 'Company registration' : (sh.identification_type ?? '—') }}</td>
+                    <td class="text-sm font-mono">{{ sh.shareholder_type === 'company' ? sh.company_registration_number : (sh.identification_number ?? '—') }}</td>
                     <td class="text-right font-mono">{{ sh.share_percentage }}%</td>
                     <td><span class="badge badge-sm" :class="docStatusClass(sh.status)">{{ sh.status ?? '—' }}</span></td>
                     <td class="max-w-md text-xs">
