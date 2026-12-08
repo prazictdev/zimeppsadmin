@@ -42,8 +42,10 @@ const openModal = () => {
 const handleSubmit = async () => {
   try {
     submitting.value = true;
-    await companyStore.remove(props.company.id);
-    document.getElementById(`delete_company_modal_${props.company.id}`).close();
+    const deleted = await companyStore.remove(props.company.id);
+    if (deleted) {
+      document.getElementById(`delete_company_modal_${props.company.id}`).close();
+    }
   } finally {
     submitting.value = false;
   }

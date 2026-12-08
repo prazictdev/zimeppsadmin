@@ -107,10 +107,15 @@ export const useCompanyStore = defineStore('company', () => {
   };
 
   const remove = async (id) => {
-    const { ok } = await deleteCompany(id);
+    const { ok, error } = await deleteCompany(id);
     if (ok) {
+      toast.success({ title: 'Customer deleted', message: 'Customer deleted successfully', position: 'topRight', layout: 2 });
       await fetchCompanies(currentPage.value);
+      return true;
     }
+
+    toast.error({ title: 'Customer not deleted', message: error ?? 'Customer could not be deleted.', position: 'topRight', layout: 2 });
+    return false;
   };
 
   const findOne = async (id) => {
