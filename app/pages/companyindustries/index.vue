@@ -15,6 +15,7 @@
       :loading="loading"
       :onPageChange="handlePageChange"
       @search-change="handleSearch"
+      @applicability-change="handleApplicabilityChange"
     />
     <Loader :loading="loading" />
   </div>
@@ -37,6 +38,11 @@ const handlePageChange = async (page) => {
 
 const handleSearch = async (search) => {
   store.setSearch(search);
+  await store.fetchIndustries(1);
+};
+
+const handleApplicabilityChange = async (applicability) => {
+  store.setApplicability(applicability);
   await store.fetchIndustries(1);
 };
 

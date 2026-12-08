@@ -26,6 +26,19 @@
                 <span class="label-text-alt text-red-600">{{ errors.name }}</span>
               </label>
             </label>
+            <label class="fieldset mt-3">
+              <span class="fieldset-legend">Applies to</span>
+              <select
+                v-model="form.applies_to"
+                :class="['select w-full', errors.applies_to ? 'select-error' : '']"
+              >
+                <option value="SUPPLIER">Suppliers only</option>
+                <option value="PROCUREMENT_ENTITY">Procurement entities only</option>
+                <option value="BOTH">Suppliers and procurement entities</option>
+              </select>
+              <span class="text-xs text-base-content/60">Controls where this industry is available for selection.</span>
+              <span v-if="errors.applies_to" class="text-xs text-error">{{ errors.applies_to }}</span>
+            </label>
           </div>
           <div class="modal-action">
             <button class="btn" type="button" onclick="new_companyindustry_modal.close()">
@@ -43,17 +56,17 @@
 </template>
 <script setup>
 const store = useCompanyIndustryStore();
-const form = ref({ name: '' });
-const errors = reactive({ name: '' });
+const form = ref({ name: '', applies_to: 'BOTH' });
+const errors = reactive({ name: '', applies_to: '' });
 const submitting = ref(false);
 
 const resetForm = () => {
-  form.value = { name: '' };
-  errors.name = '';
+  form.value = { name: '', applies_to: 'BOTH' };
+  Object.keys(errors).forEach((key) => (errors[key] = ''));
 };
 
 const handleSubmit = async () => {
-  errors.name = '';
+  Object.keys(errors).forEach((key) => (errors[key] = ''));
   try {
     submitting.value = true;
     const validData = await CompanyIndustrySchema.validate(form.value, { abortEarly: false });

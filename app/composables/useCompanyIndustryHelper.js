@@ -4,9 +4,15 @@ export const useCompanyIndustryHelper = () => {
   const extractError = (err, fallback) =>
     err?.data?.message ?? err?.response?._data?.message ?? err?.message ?? fallback;
 
-  const getCompanyIndustries = async ($search = '', $page = 1, $perPage = 10) => {
+  const getCompanyIndustries = async ($search = '', $page = 1, $perPage = 10, $appliesTo = '') => {
     try {
-      const data = await client(`/api/v1/companyindustries?search=${$search}&page=${$page}&perPage=${$perPage}`, { method: 'GET' });
+      const query = new URLSearchParams({
+        search: $search,
+        page: String($page),
+        perPage: String($perPage),
+      });
+      if ($appliesTo) query.set('applies_to', $appliesTo);
+      const data = await client(`/api/v1/companyindustries?${query.toString()}`, { method: 'GET' });
       return { ok: true, data, error: null };
     } catch (err) {
       return { ok: false, data: null, error: extractError(err, 'Failed to load company industries.') };

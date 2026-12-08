@@ -6,6 +6,7 @@ export const useCompanyIndustryStore = defineStore('companyindustry', () => {
   const currentPage = ref(1);
   const perPage = ref(10);
   const search = ref('');
+  const applicability = ref('');
 
   const {
     getCompanyIndustries,
@@ -19,7 +20,7 @@ export const useCompanyIndustryStore = defineStore('companyindustry', () => {
   const fetchIndustries = async (page = 1) => {
     loading.value = true;
     currentPage.value = page;
-    const { ok, data } = await getCompanyIndustries(search.value, page, perPage.value);
+    const { ok, data } = await getCompanyIndustries(search.value, page, perPage.value, applicability.value);
     if (ok) {
       industries.value = data;
     }
@@ -28,6 +29,10 @@ export const useCompanyIndustryStore = defineStore('companyindustry', () => {
 
   const setSearch = (value) => {
     search.value = value;
+  };
+
+  const setApplicability = (value) => {
+    applicability.value = value;
   };
 
   const create = async (payload) => {
@@ -84,8 +89,10 @@ export const useCompanyIndustryStore = defineStore('companyindustry', () => {
     currentPage,
     perPage,
     search,
+    applicability,
     fetchIndustries,
     setSearch,
+    setApplicability,
     create,
     update,
     remove,
