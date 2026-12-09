@@ -3,6 +3,7 @@ import { defineStore } from 'pinia';
 export const useSupplierSectionStore = defineStore('suppliersection', () => {
   const items = ref([]);
   const loading = ref(false);
+  const typesBySection = ref({});
 
   const {
     getSupplierSections,
@@ -10,6 +11,10 @@ export const useSupplierSectionStore = defineStore('suppliersection', () => {
     createSupplierSection,
     updateSupplierSection,
     deleteSupplierSection,
+    getSupplierTypes,
+    createSupplierType,
+    updateSupplierType,
+    deleteSupplierType,
   } = useSupplierSectionHelper();
   const toast = useToast();
 
@@ -81,5 +86,79 @@ export const useSupplierSectionStore = defineStore('suppliersection', () => {
     }
   };
 
-  return { items, loading, fetchAll, findOne, create, update, remove };
+  const typeErrorMessage = (error, fallback) =>
+    error?.value?.data?.errors?.name?.[0]
+    || error?.value?.data?.message
+    || error?.value?.message
+    || fallback;
+
+  const fetchTypes = async (sectionId) => {
+    const { data, error } = await getSupplierTypes(sectionId);
+    if (!error.value) {
+      typesBySection.value[sectionId] = data.value?.data ?? [];
+      return true;
+    }
+
+    toast.error({
+      title: 'Error',
+      message: typeErrorMessage(error, 'Failed to fetch supplier types.'),
+      position: 'topRight',
+      layout: 2,
+    });
+    return false;
+  };
+
+  const createType = async (sectionId, payload) => {
+    const { data, status, error } = await createSupplierType(sectionId, payload);
+    const response = data?.value;
+    if (status?.value && response?.status === true) {
+      toast.success({ title: 'Supplier type created', message: response.message, position: 'topRight', layout: 2 });
+      await Promise.all([fetchTypes(sectionId), fetchAll()]);
+      return true;
+    }
+
+    toast.error({ title: 'Error', message: typeErrorMessage(error, 'Failed to create supplier type.'), position: 'topRight', layout: 2 });
+    return false;
+  };
+
+  const updateType = async (sectionId, typeId, payload) => {
+    const { data, status, error } = await updateSupplierType(sectionId, typeId, payload);
+    const response = data?.value;
+    if (status?.value && response?.status === true) {
+      toast.success({ title: 'Supplier type updated', message: response.message, position: 'topRight', layout: 2 });
+      await Promise.all([fetchTypes(sectionId), fetchAll()]);
+      return true;
+    }
+
+    toast.error({ title: 'Error', message: typeErrorMessage(error, 'Failed to update supplier type.'), position: 'topRight', layout: 2 });
+    return false;
+  };
+
+  const removeType = async (sectionId, typeId) => {
+    const { data, status, error } = await deleteSupplierType(sectionId, typeId);
+    const response = data?.value;
+    if (status?.value && response?.status === true) {
+      toast.success({ title: 'Supplier type deleted', message: response.message, position: 'topRight', layout: 2 });
+      await Promise.all([fetchTypes(sectionId), fetchAll()]);
+      return true;
+    }
+
+    toast.error({ title: 'Error', message: typeErrorMessage(error, 'Failed to delete supplier type.'), position: 'topRight', layout: 2 });
+    return false;
+  };
+
+  return {
+    items,
+    loading,
+    typesBySection,
+    fetchAll,
+    findOne,
+    create,
+    update,
+    remove,
+    fetchTypes,
+    createType,
+    updateType,
+    removeType,
+  };
 });

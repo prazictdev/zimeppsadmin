@@ -19,6 +19,7 @@
             <th>#</th>
             <th>Name</th>
             <th>Categories</th>
+            <th>Supplier types</th>
             <th></th>
           </tr>
         </thead>
@@ -27,13 +28,15 @@
             <td>{{ index + 1 }}</td>
             <td>{{ item.name }}</td>
             <td>{{ item.categories?.length ?? 0 }}</td>
+            <td>{{ item.supplier_types?.length ?? 0 }}</td>
             <td class="flex justify-end gap-2">
+              <SuppliersectionsTypes :item="item" />
               <SuppliersectionsEdit :item="item" />
               <SuppliersectionsDelete :item="item" />
             </td>
           </tr>
           <tr v-if="!filtered.length">
-            <td colspan="4" class="text-center text-sm text-base-content/60">No sections found.</td>
+            <td colspan="5" class="text-center text-sm text-base-content/60">No sections found.</td>
           </tr>
         </tbody>
       </table>
