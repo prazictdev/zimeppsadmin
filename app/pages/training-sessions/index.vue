@@ -17,7 +17,7 @@
       class="mt-3"
       :can-add="canAdd"
       :can-edit="canEdit || canAdd"
-      :can-extend="canEdit"
+      :can-extend="canEdit || canAdd"
       :can-delete="canDelete"
     />
 
