@@ -10,6 +10,7 @@ export const useSpocWorkflowHelper = () => {
   return {
     board: params => request(`${submissions}/board${params ? `?${new URLSearchParams(params)}` : ''}`),
     myAssigned: params => request(`${submissions}/my-assigned${params ? `?${new URLSearchParams(params)}` : ''}`),
+    regulatorUsers: () => request(`${submissions}/regulator-users`),
     show: uuid => request(`${submissions}/${uuid}`),
     create: body => request(submissions, { method: 'POST', body }),
     assign: (uuid, body) => request(`${submissions}/${uuid}/assign`, { method: 'POST', body }),
