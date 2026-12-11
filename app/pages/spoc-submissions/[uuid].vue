@@ -131,12 +131,14 @@ const evaluationRows = computed(() => {
 const agenda = computed(() => item.value?.case?.agenda_items?.at(-1)?.agenda);
 const latestRecord = computed(() => item.value?.case?.record_versions?.at(-1));
 const recordNeedsChanges = computed(() => latestRecord.value?.confirmations?.some(row => row.status === 'CHANGES_REQUESTED'));
-const myMembership = computed(() => item.value?.case?.members?.find(member => Number(member.user_id) === Number(identity.value?.id)));
-const hasSubmittedRoundRobinVote = computed(() => Boolean(myMembership.value?.vote_submitted || myMembership.value?.vote));
-const canCastRoundRobinVote = computed(() => Boolean(myMembership.value?.is_voting && myMembership.value?.conflict_status === 'CLEAR' && !hasSubmittedRoundRobinVote.value));
+const currentUser = computed(() => identity.value?.data?.user ?? identity.value);
+const myMemberships = computed(() => item.value?.case?.members?.filter(member => Number(member.user_id) === Number(currentUser.value?.id)) ?? []);
+const myMembership = computed(() => myMemberships.value[0]);
+const hasSubmittedRoundRobinVote = computed(() => myMemberships.value.some(member => member.vote_submitted || member.vote));
+const canCastRoundRobinVote = computed(() => Boolean(myMemberships.value.length && myMemberships.value.every(member => member.is_voting && member.conflict_status === 'CLEAR') && !hasSubmittedRoundRobinVote.value));
 const priorityStyle = priority => ({ HIGH: 'bg-info/15 text-info', URGENT: 'bg-warning/20 text-warning', EXTREME: 'bg-error/15 text-error' }[priority] || 'bg-info/15 text-info');
 const person = user => user ? [user.name, user.lastname].filter(Boolean).join(' ') || user.email : '—';
-const personOption = user => user ? `${person(user)} · ${user.email || 'No email'}${Number(user.id) === Number(identity.value?.id) ? ' (You)' : ''}` : '—';
+const personOption = user => user ? `${person(user)} · ${user.email || 'No email'}${Number(user.id) === Number(currentUser.value?.id) ? ' (You)' : ''}` : '—';
 const label = value => String(value || '—').replaceAll('_', ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 const date = value => value ? new Date(value).toLocaleString('en-ZW', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 const formatNumber = value => value === null || value === undefined || value === '' ? '—' : new Intl.NumberFormat('en-ZW', { maximumFractionDigits: 2 }).format(Number(value));
