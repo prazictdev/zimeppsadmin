@@ -2,7 +2,7 @@
   <div>
     <div class="card card-xs border border-base-200 bg-base-100">
       <div class="card-body">
-        <div class="breadcrumbs text-sm"><ul><li><NuxtLink to="/">Home</NuxtLink></li><li>Registration sessions</li></ul></div>
+        <div class="breadcrumbs text-sm"><ul><li><NuxtLink to="/">Home</NuxtLink></li><li>Supplier Registration Sessions</li></ul></div>
       </div>
     </div>
     <RegistrationSessions v-if="canAccess" :can-add="canAdd" :can-edit="canEdit" :can-delete="canDelete" />
@@ -13,7 +13,7 @@
 
 <script setup>
 definePageMeta({ layout: 'default' });
-useHead({ title: 'Registration Sessions' });
+useHead({ title: 'Supplier Registration Sessions' });
 const store = useRegistrationSessionStore();
 const { guardPage, canAccess, canAdd, canEdit, canDelete } = useCheckPermission('registrationsessions');
 onMounted(async () => {

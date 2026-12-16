@@ -3,9 +3,9 @@
     <header class="flex flex-col gap-4 border-b border-base-200 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-start gap-3">
         <div class="grid size-10 place-items-center rounded-lg bg-success/10 text-success"><Icon name="lucide:calendar-range" class="size-5" /></div>
-        <div><h1 class="text-lg font-bold">Registration sessions</h1><p class="mt-0.5 text-sm text-base-content/55">Control which registration years suppliers can apply for and when.</p></div>
+        <div><h1 class="text-lg font-bold">Supplier Registration Sessions</h1><p class="mt-0.5 text-sm text-base-content/55">Control which registration years suppliers can apply for and when.</p></div>
       </div>
-      <button v-if="canAdd" type="button" class="btn btn-success btn-sm" @click="openForm()"><Icon name="lucide:plus" class="size-4" />New session</button>
+      <button v-if="canAdd" type="button" class="btn btn-success btn-sm" @click="openForm()"><Icon name="lucide:plus" class="size-4" />New registration session</button>
     </header>
 
     <div class="overflow-x-auto">
