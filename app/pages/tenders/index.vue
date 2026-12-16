@@ -28,6 +28,9 @@
               <Icon name="lucide:refresh-cw" :class="['h-4 w-4', loading && 'animate-spin']" />
               Refresh
             </button>
+            <NuxtLink v-if="can('can.review.tenders')" to="/evaluation-extensions" class="btn btn-primary btn-sm">
+              <Icon name="lucide:timer-reset" class="h-4 w-4" />Evaluation extensions
+            </NuxtLink>
           </div>
 
           <div class="stats stats-vertical border border-base-200 bg-base-200/30 shadow-none sm:stats-horizontal">
