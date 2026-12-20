@@ -1,5 +1,16 @@
 <template>
-  <section class="overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-sm">
+  <div class="space-y-4">
+    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Task statistics">
+      <button v-for="stat in statistics" :key="stat.key" type="button" class="card card-border bg-base-100 text-left shadow-sm transition-colors hover:border-primary/30 hover:bg-base-200/25" @click="typeFilter = stat.filter">
+        <div class="card-body flex-row items-center gap-3 p-4">
+          <span :class="['flex h-10 w-10 shrink-0 items-center justify-center rounded-lg', stat.iconBgClass]"><Icon :name="stat.icon" :class="['h-5 w-5', stat.iconClass]" /></span>
+          <div class="min-w-0"><strong class="text-2xl leading-none tabular-nums">{{ stat.value }}</strong><p class="mt-1 truncate text-xs text-base-content/55">{{ stat.label }}</p></div>
+          <Icon name="lucide:chevron-right" class="ml-auto h-4 w-4 text-base-content/20" />
+        </div>
+      </button>
+    </section>
+
+    <section class="overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-sm">
     <header class="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
       <div class="flex min-w-0 items-center gap-3">
         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon name="lucide:list-checks" class="h-5 w-5" /></span>
@@ -20,17 +31,10 @@
       </div>
     </header>
 
-    <div class="grid border-y border-base-200 sm:grid-cols-2 xl:grid-cols-4">
-      <button v-for="stat in statistics" :key="stat.key" type="button" class="flex items-center gap-3 border-base-200 px-4 py-3 text-left sm:border-r last:border-r-0 hover:bg-base-200/40" @click="typeFilter = stat.filter">
-        <span :class="['h-8 w-1 rounded-full', stat.barClass]" />
-        <div><strong class="text-xl leading-none tabular-nums">{{ stat.value }}</strong><p class="mt-1 text-xs text-base-content/55">{{ stat.label }}</p></div>
-        <Icon :name="stat.icon" :class="['ml-auto h-4 w-4', stat.iconClass]" />
-      </button>
-    </div>
-
     <div v-if="error" class="p-4"><div role="alert" class="alert alert-warning text-sm"><Icon name="lucide:triangle-alert" /><span>{{ error }}</span><button class="btn btn-xs" @click="loadTasks">Retry</button></div></div>
     <div v-else-if="loading && !loaded" class="grid min-h-52 place-items-center"><span class="loading loading-spinner loading-lg text-primary" /></div>
-    <div v-else class="overflow-x-auto">
+    <template v-else>
+    <div class="hidden overflow-x-auto md:block">
       <table class="table table-sm min-w-[900px]">
         <thead><tr class="bg-base-200/40 text-xs text-base-content/55">
           <th><button class="flex items-center gap-1" @click="toggleSort('company')">Company <Icon :name="sortIcon('company')" class="h-3 w-3" /></button></th>
@@ -53,7 +57,23 @@
         </tbody>
       </table>
     </div>
-  </section>
+    <div class="divide-y divide-base-200 md:hidden">
+      <article v-for="task in visibleTasks" :key="`mobile-${task.type}-${task.id}`" class="p-4">
+        <div class="flex items-start gap-3">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-xs font-bold text-primary">{{ initials(task.company_name) }}</span>
+          <div class="min-w-0 flex-1"><p class="truncate text-sm font-bold">{{ task.company_name || 'Unknown company' }}</p><p class="mt-0.5 font-mono text-[0.68rem] text-base-content/50">{{ taskReference(task) }}</p></div>
+          <span :class="['badge badge-xs shrink-0 border-0', attentionClass(task)]">{{ timingLabel(task) }}</span>
+        </div>
+        <div class="mt-3 flex items-center justify-between gap-3 border-t border-base-200 pt-3">
+          <div><span :class="['badge badge-sm gap-1 border-0', typeMeta(task).badgeClass]"><Icon :name="typeMeta(task).icon" class="h-3 w-3" />{{ typeMeta(task).label }}</span><p class="mt-1 text-[0.65rem] text-base-content/45">{{ formatDate(task.assigned_at) }}</p></div>
+          <button class="btn btn-sm" @click="openTask(task)">Open <Icon name="lucide:arrow-up-right" /></button>
+        </div>
+      </article>
+      <div v-if="visibleTasks.length === 0" class="px-4 py-12 text-center"><Icon name="lucide:circle-check-big" class="mx-auto h-7 w-7 text-success" /><p class="mt-2 text-sm font-bold">{{ search || typeFilter !== 'all' ? 'No tasks match these filters' : 'Your queue is clear' }}</p></div>
+    </div>
+    </template>
+    </section>
+  </div>
 </template>
 
 <script setup>
@@ -72,10 +92,10 @@ let clockTimer = null
 
 const attentionTasks = computed(() => tasks.value.filter(isAttentionNeeded))
 const statistics = computed(() => [
-  { key: 'all', label: 'Open tasks', value: tasks.value.length, filter: 'all', icon: 'lucide:list-checks', barClass: 'bg-primary', iconClass: 'text-primary' },
-  { key: 'registrations', label: 'Registration reviews', value: tasks.value.filter(task => task.type === 'SUPPLIER_REGISTRATION').length, filter: 'SUPPLIER_REGISTRATION', icon: 'lucide:building-2', barClass: 'bg-info', iconClass: 'text-info' },
-  { key: 'payments', label: 'Payment verifications', value: tasks.value.filter(task => task.type === 'POP_VERIFICATION').length, filter: 'POP_VERIFICATION', icon: 'lucide:receipt-text', barClass: 'bg-warning', iconClass: 'text-warning' },
-  { key: 'attention', label: 'Need attention', value: attentionTasks.value.length, filter: 'attention', icon: 'lucide:triangle-alert', barClass: 'bg-error', iconClass: 'text-error' },
+  { key: 'all', label: 'Open tasks', value: tasks.value.length, filter: 'all', icon: 'lucide:list-checks', iconBgClass: 'bg-primary/10', iconClass: 'text-primary' },
+  { key: 'registrations', label: 'Registration reviews', value: tasks.value.filter(task => task.type === 'SUPPLIER_REGISTRATION').length, filter: 'SUPPLIER_REGISTRATION', icon: 'lucide:building-2', iconBgClass: 'bg-info/10', iconClass: 'text-info' },
+  { key: 'payments', label: 'Payment verifications', value: tasks.value.filter(task => task.type === 'POP_VERIFICATION').length, filter: 'POP_VERIFICATION', icon: 'lucide:receipt-text', iconBgClass: 'bg-warning/10', iconClass: 'text-warning' },
+  { key: 'attention', label: 'Need attention', value: attentionTasks.value.length, filter: 'attention', icon: 'lucide:triangle-alert', iconBgClass: 'bg-error/10', iconClass: 'text-error' },
 ])
 
 const filteredTasks = computed(() => tasks.value.filter(task => {
