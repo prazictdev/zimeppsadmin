@@ -90,7 +90,7 @@
         </div>
 
         <template v-else>
-          <div class="hidden overflow-x-auto lg:block">
+          <div class="hidden overflow-visible xl:block">
             <table class="table table-xs">
               <thead>
                 <tr class="border-base-200 bg-base-200/45 text-base-content/65">
@@ -129,19 +129,44 @@
                   </td>
                   <td class="text-center font-mono tabular-nums">{{ inv.latest_transaction?.verification_attempts || 0 }}</td>
                   <td>
-                    <div class="flex justify-end gap-1">
-                      <PaymenttransactionsLogs v-if="inv.latest_transaction?.id" :item="{ ...inv.latest_transaction, currency_code: inv.latest_transaction?.currency?.code || inv.currency?.code }" :logs-url="`/api/v1/pop-verifications/${inv.id}/attempt-logs`" />
-                      <button v-if="inv.latest_transaction?.id" class="btn btn-ghost btn-xs" title="View proof of payment" @click="openPop(inv.id)"><Icon name="lucide:file-text" /> POP</button>
-                      <button class="btn btn-success btn-xs" @click="openVerify(inv)"><Icon name="lucide:check" /> Verify</button>
-                      <button class="btn btn-ghost btn-xs text-error" title="Cancel proof of payment" @click="openCancel(inv)"><Icon name="lucide:x" /></button>
-                    </div>
+                    <details class="dropdown dropdown-end block text-left">
+                      <summary class="btn btn-ghost btn-xs list-none whitespace-nowrap">
+                        Actions <Icon name="lucide:chevron-down" class="h-3.5 w-3.5" />
+                      </summary>
+                      <ul class="menu dropdown-content z-30 mt-1 w-52 rounded-box border border-base-200 bg-base-100 p-1 shadow-lg">
+                        <li>
+                          <button class="text-success" @click="runMenuAction($event, () => openVerify(inv))">
+                            <Icon name="lucide:badge-check" /> Verify payment
+                          </button>
+                        </li>
+                        <li v-if="inv.latest_transaction?.id">
+                          <button @click="runMenuAction($event, () => openPop(inv.id))">
+                            <Icon name="lucide:file-text" /> View proof of payment
+                          </button>
+                        </li>
+                        <li v-if="inv.latest_transaction?.id">
+                          <PaymenttransactionsLogs
+                            menu-item
+                            :item="{ ...inv.latest_transaction, currency_code: inv.latest_transaction?.currency?.code || inv.currency?.code }"
+                            :logs-url="`/api/v1/pop-verifications/${inv.id}/attempt-logs`"
+                            @opened="closeActionMenu"
+                          />
+                        </li>
+                        <li class="my-1 border-t border-base-200" />
+                        <li>
+                          <button class="text-error" @click="runMenuAction($event, () => openCancel(inv))">
+                            <Icon name="lucide:circle-x" /> Cancel proof of payment
+                          </button>
+                        </li>
+                      </ul>
+                    </details>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div class="divide-y divide-base-200 lg:hidden">
+          <div class="divide-y divide-base-200 xl:hidden">
             <article v-for="inv in sortedItems" :key="inv.id" class="p-4">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
@@ -161,11 +186,23 @@
                   <span :class="['badge badge-xs', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span>
                   <p :class="['mt-1 text-[11px] font-medium', deadlineTextClass(inv)]">{{ deadlineLabel(inv) }}</p>
                 </div>
-                <div class="flex gap-1">
-                  <button v-if="inv.latest_transaction?.id" class="btn btn-ghost btn-xs" @click="openPop(inv.id)"><Icon name="lucide:file-text" /> POP</button>
-                  <button class="btn btn-success btn-xs" @click="openVerify(inv)"><Icon name="lucide:check" /> Verify</button>
-                  <button class="btn btn-ghost btn-xs text-error" @click="openCancel(inv)"><Icon name="lucide:x" /></button>
-                </div>
+                <details class="dropdown dropdown-end dropdown-top">
+                  <summary class="btn btn-sm list-none">Actions <Icon name="lucide:chevron-down" class="h-4 w-4" /></summary>
+                  <ul class="menu dropdown-content z-30 mb-1 w-56 rounded-box border border-base-200 bg-base-100 p-1 shadow-lg">
+                    <li><button class="text-success" @click="runMenuAction($event, () => openVerify(inv))"><Icon name="lucide:badge-check" /> Verify payment</button></li>
+                    <li v-if="inv.latest_transaction?.id"><button @click="runMenuAction($event, () => openPop(inv.id))"><Icon name="lucide:file-text" /> View proof of payment</button></li>
+                    <li v-if="inv.latest_transaction?.id">
+                      <PaymenttransactionsLogs
+                        menu-item
+                        :item="{ ...inv.latest_transaction, currency_code: inv.latest_transaction?.currency?.code || inv.currency?.code }"
+                        :logs-url="`/api/v1/pop-verifications/${inv.id}/attempt-logs`"
+                        @opened="closeActionMenu"
+                      />
+                    </li>
+                    <li class="my-1 border-t border-base-200" />
+                    <li><button class="text-error" @click="runMenuAction($event, () => openCancel(inv))"><Icon name="lucide:circle-x" /> Cancel proof of payment</button></li>
+                  </ul>
+                </details>
               </div>
             </article>
           </div>
@@ -661,6 +698,15 @@ const matchStatusBadge = (status) => {
   if (status === 'VERIFIED') return 'badge-success'
   if (status === 'PENDING') return 'badge-warning'
   return 'badge-ghost'
+}
+
+const closeActionMenu = (event) => {
+  event?.currentTarget?.closest('details')?.removeAttribute('open')
+}
+
+const runMenuAction = (event, action) => {
+  closeActionMenu(event)
+  action()
 }
 
 const openPop = async (invoiceId) => {

@@ -1,8 +1,13 @@
 <template>
-  <div>
-    <button class="btn btn-info btn-sm" @click="openModal">
+  <div :class="{ 'w-full': menuItem }">
+    <button
+      :class="menuItem
+        ? 'flex w-full items-center gap-2 rounded-field px-3 py-2 text-left text-sm hover:bg-base-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+        : 'btn btn-info btn-sm'"
+      @click="openModal"
+    >
       <Icon name="lucide:eye" />
-      <span class="hidden md:block">View Logs</span>
+      <span :class="{ 'hidden md:block': !menuItem }">{{ menuItem ? 'Verification logs' : 'View Logs' }}</span>
     </button>
     <dialog :id="`pt_logs_modal_${item.id}`" class="modal">
       <div class="modal-box max-w-3xl">
@@ -185,7 +190,9 @@
 const props = defineProps({
   item: { type: Object, required: true },
   logsUrl: { type: String, default: '' },
+  menuItem: { type: Boolean, default: false },
 })
+const emit = defineEmits(['opened'])
 
 const store = usePaymentTransactionStore()
 const client = useSanctumClient()
@@ -231,7 +238,8 @@ const formatDate = (value) => {
   return new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-const openModal = async () => {
+const openModal = async (event) => {
+  emit('opened', event)
   document.getElementById(`pt_logs_modal_${props.item.id}`).showModal()
   loading.value = true
   if (props.logsUrl) {
