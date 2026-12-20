@@ -10,7 +10,7 @@
     </div>
 
     <template v-else>
-      <section aria-label="Operational overview">
+      <section v-if="section === 'all'" aria-label="Operational overview">
         <div class="mb-3 flex justify-end">
           <span class="text-xs text-base-content/45">Selected reporting year</span>
         </div>
@@ -28,6 +28,7 @@
       </section>
 
       <DashboardSection
+        v-if="section === 'all' || section === 'registrations'"
         title="Registrations Statistics"
         description="Registration volumes and how completed applications were verified."
         icon="lucide:user-round-check"
@@ -72,6 +73,7 @@
       </DashboardSection>
 
       <DashboardSection
+        v-if="section === 'all' || section === 'plans'"
         eyebrow="Annual procurement plans"
         title="APP action queue"
         description="Plans currently waiting for assignment or a regulatory workflow decision."
@@ -99,6 +101,7 @@
       </DashboardSection>
 
       <DashboardSection
+        v-if="section === 'all' || section === 'payments'"
         eyebrow="Finance"
         title="Payment and verification channels"
         description="Verified payment totals split by online settlement and bank verification route."
@@ -126,6 +129,7 @@
       </DashboardSection>
 
       <DashboardSection
+        v-if="section === 'all' || section === 'tenders'"
         eyebrow="Tenders"
         title="Tender portfolio"
         description="Count and recorded tender value by method, procurement category, and SPOC route."
@@ -160,6 +164,7 @@
       </DashboardSection>
 
       <DashboardSection
+        v-if="section === 'all'"
         eyebrow="Customers"
         title="Customer account types"
         description="Distinct companies registered as bidders compared with procurement entities."
@@ -183,6 +188,7 @@ ChartJS.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip)
 const props = defineProps({
   selectedYear: { type: Number, default: () => new Date().getFullYear() },
   refreshKey: { type: Number, default: 0 },
+  section: { type: String, default: 'all' },
 })
 const emit = defineEmits(['loading-change'])
 const registrationHelper = useRegistrationHelper()

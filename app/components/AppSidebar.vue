@@ -40,6 +40,23 @@
           </NuxtLink>
         </li>
 
+        <li v-if="dashboardLinks.length" class="mt-1">
+          <details :open="route.path.startsWith('/dashboards')">
+            <summary class="gap-2 rounded-lg font-medium">
+              <Icon name="lucide:chart-no-axes-combined" class="h-4 w-4 shrink-0" />
+              Dashboards
+            </summary>
+            <ul class="mt-1">
+              <li v-for="item in dashboardLinks" :key="item.to">
+                <NuxtLink :to="item.to" :class="['gap-2 rounded-md text-sm', route.path === item.to ? 'bg-primary text-primary-content' : '']" @click="$emit('close')">
+                  <Icon :name="item.icon" class="h-4 w-4 shrink-0" />
+                  {{ item.label }}
+                </NuxtLink>
+              </li>
+            </ul>
+          </details>
+        </li>
+
         <li v-for="module in visibleModules" :key="module.uuid" class="mt-1">
           <details :open="module.submodules.some(submodule => route.path.startsWith(submodule.url))">
             <summary class="gap-2 rounded-lg font-medium">
@@ -79,7 +96,14 @@ defineEmits(['close'])
 const route = useRoute()
 const { user } = useSanctumAuth()
 const { logoutUser } = useAuthHelper()
+const { can } = useCheckPermission()
 const visibleModules = computed(() => user.value?.data?.modules ?? [])
+const dashboardLinks = computed(() => [
+  { label: 'Supplier registrations', to: '/dashboards/supplier-registrations', icon: 'lucide:building-2', visible: can('can.access.supplierregistrations') || can('can.process.supplierregistrations') },
+  { label: 'Annual Procurement Plans', to: '/dashboards/annual-procurement-plans', icon: 'lucide:clipboard-list', visible: can('can.review.annualprocurementplans') || can('can.review.plans') || can('can.approve.plans') || can('can.view.recommendations') },
+  { label: 'Payments', to: '/dashboards/payments', icon: 'lucide:badge-dollar-sign', visible: can('can.verify.payments') },
+  { label: 'Tenders', to: '/dashboards/tenders', icon: 'lucide:gavel', visible: can('can.access.tenders') },
+].filter(item => item.visible))
 
 const imgUrl = ref('/img/nationalemblem.png')
 const showLogoImage = ref(true)
