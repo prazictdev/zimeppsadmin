@@ -1,6 +1,6 @@
 <template>
-  <div class="p-6">
-    <div class="card outline card-xs outline-1 outline-base-200">
+  <div class="p-4 lg:p-6">
+    <div class="card card-xs border border-base-200 bg-base-100">
       <div class="card-body">
         <div class="breadcrumbs text-sm">
           <ul>
@@ -16,158 +16,158 @@
       <span>You do not have permission to access this page.</span>
     </div>
 
-    <div v-else class="card mt-3 border border-base-200">
-      <div class="card-body">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2">
-          <div>
-            <p class="text-lg font-bold">POP Verification Queue</p>
-            <p class="text-xs text-base-content/60">
-              Tracks each submitted POP through verification. The 48-hour manual-verification deadline pauses on weekends.
-            </p>
+    <div v-else class="mt-3 space-y-3">
+      <section class="overflow-hidden rounded-box border border-base-200 bg-base-100">
+        <div class="flex flex-col gap-4 border-b border-base-200 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+          <div class="max-w-2xl">
+            <div class="flex items-center gap-2">
+              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-success/10 text-success">
+                <Icon name="lucide:scan-line" class="h-5 w-5" />
+              </span>
+              <div>
+                <h1 class="text-xl font-bold tracking-tight">POP verification queue</h1>
+                <p class="text-xs text-base-content/55">Review submitted payments before the 48-business-hour deadline.</p>
+              </div>
+            </div>
           </div>
-          <input
-            v-model="searchInput"
-            type="text"
-            placeholder="Search invoice no., reference, company..."
-            class="input input-bordered input-sm w-72"
-            @input="onSearch"
-          />
-        </div>
-
-        <div role="tablist" class="tabs tabs-bordered mt-3">
-          <button
-            role="tab"
-            class="tab"
-            :class="{ 'tab-active': type === 'REGISTRATION' }"
-            @click="setType('REGISTRATION')"
-          >
-            <Icon name="lucide:user-check" class="mr-1" />
-            Registration Invoices
-          </button>
-          <button
-            role="tab"
-            class="tab"
-            :class="{ 'tab-active': type === 'PLAN_AUTHORIZATION' }"
-            @click="setType('PLAN_AUTHORIZATION')"
-          >
-            <Icon name="lucide:file-check" class="mr-1" />
-            Plan Authorization Invoices
-          </button>
-        </div>
-
-        <div v-if="loading" class="flex justify-center py-12">
-          <span class="loading loading-spinner loading-lg" />
-        </div>
-
-        <div v-else class="mt-4">
-          <div v-if="!items.length" class="rounded-box border border-dashed border-base-300 py-14 text-center text-base-content/50">
-            <Icon name="lucide:inbox" class="mx-auto mb-2 h-8 w-8" />
-            <p>No {{ type === 'PLAN_AUTHORIZATION' ? 'plan authorization' : 'registration' }} invoices are awaiting verification.</p>
+          <div class="flex w-full gap-2 lg:w-auto">
+            <label class="input input-sm input-bordered flex min-w-0 flex-1 items-center gap-2 lg:w-80">
+              <Icon name="lucide:search" class="h-4 w-4 text-base-content/40" />
+              <input v-model="searchInput" type="search" class="grow" placeholder="Invoice, reference or company" @input="onSearch" />
+            </label>
+            <button class="btn btn-sm" :disabled="loading" title="Refresh queue" @click="fetchList(meta.current_page)">
+              <Icon name="lucide:refresh-cw" :class="['h-4 w-4', { 'animate-spin': loading }]" />
+              <span class="hidden sm:inline">Refresh</span>
+            </button>
           </div>
+        </div>
 
-          <div v-else class="overflow-x-auto pb-2">
-            <div class="grid min-w-[980px] grid-cols-3 gap-4">
-              <section
-                v-for="column in kanbanColumns"
-                :key="column.key"
-                class="rounded-box border border-base-200 bg-base-200/35"
-              >
-              <header class="flex items-start justify-between gap-3 border-b border-base-200 bg-base-100/80 p-3">
-                <div class="flex gap-2">
-                  <span :class="['mt-0.5 rounded-lg p-2', column.iconClass]">
-                    <Icon :name="column.icon" class="h-4 w-4" />
-                  </span>
-                  <div>
-                    <h2 class="text-sm font-semibold">{{ column.title }}</h2>
-                    <p class="mt-0.5 text-xs text-base-content/55">{{ column.description }}</p>
-                  </div>
-                </div>
-                <span :class="['badge badge-sm font-semibold', column.badgeClass]">{{ column.items.length }}</span>
-              </header>
+        <div class="grid grid-cols-2 divide-x divide-y divide-base-200 lg:grid-cols-4 lg:divide-y-0">
+          <button
+            v-for="stat in queueStats"
+            :key="stat.key"
+            type="button"
+            :class="['group flex items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-base-200/50', stageFilter === stat.key ? 'bg-base-200/70' : '']"
+            @click="stageFilter = stat.key"
+          >
+            <span :class="['h-8 w-1 rounded-full', stat.barClass]" />
+            <span class="min-w-0">
+              <span class="block text-2xl font-bold leading-none tabular-nums">{{ stat.value }}</span>
+              <span class="mt-1 block truncate text-xs font-medium text-base-content/60">{{ stat.label }}</span>
+            </span>
+            <Icon v-if="stageFilter === stat.key" name="lucide:check" class="ml-auto h-4 w-4 text-success" />
+          </button>
+        </div>
+      </section>
 
-              <div class="space-y-3 p-3">
-                <div v-if="!column.items.length" class="rounded-lg border border-dashed border-base-300 bg-base-100/60 px-3 py-8 text-center text-xs text-base-content/45">
-                  No transactions in this stage
-                </div>
+      <section class="rounded-box border border-base-200 bg-base-100">
+        <div class="flex flex-col gap-3 border-b border-base-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div role="tablist" class="tabs tabs-box tabs-sm w-fit bg-base-200">
+            <button role="tab" class="tab gap-1.5" :class="{ 'tab-active': type === 'REGISTRATION' }" @click="setType('REGISTRATION')">
+              <Icon name="lucide:user-check" class="h-4 w-4" /> Registration
+            </button>
+            <button role="tab" class="tab gap-1.5" :class="{ 'tab-active': type === 'PLAN_AUTHORIZATION' }" @click="setType('PLAN_AUTHORIZATION')">
+              <Icon name="lucide:file-check" class="h-4 w-4" /> Plan authorization
+            </button>
+          </div>
+          <div class="flex items-center justify-between gap-3 text-xs text-base-content/55 lg:justify-end">
+            <span>{{ sortedItems.length }} shown</span>
+            <button v-if="stageFilter !== 'all'" class="btn btn-ghost btn-xs" @click="stageFilter = 'all'">
+              <Icon name="lucide:x" /> Clear stage filter
+            </button>
+            <span class="hidden sm:inline">Deadline excludes weekends</span>
+          </div>
+        </div>
 
-                <article
-                  v-for="inv in column.items"
-                  :key="inv.id"
-                  class="rounded-lg border border-base-200 bg-base-100 p-3 shadow-sm"
-                >
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <p class="truncate text-sm font-semibold">{{ inv.company?.name || 'Unknown company' }}</p>
-                      <p class="mt-0.5 font-mono text-xs text-base-content/55">{{ inv.invoice_number }}</p>
-                    </div>
-                    <span :class="['badge badge-xs shrink-0', matchStatusBadge(inv.latest_transaction?.status)]">
-                      {{ matchStatusLabel(inv.latest_transaction?.status) }}
-                    </span>
-                  </div>
+        <div v-if="loading" class="flex justify-center py-16">
+          <span class="loading loading-spinner loading-lg text-success" />
+        </div>
 
-                  <div class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                    <div>
-                      <p class="text-base-content/45">Amount</p>
-                      <p class="font-mono font-semibold">{{ inv.currency?.code }} {{ formatAmount(inv.total) }}</p>
-                    </div>
-                    <div>
-                      <p class="text-base-content/45">Submitted</p>
-                      <p>{{ formatDate(inv.latest_transaction?.created_at) }}</p>
-                    </div>
-                    <div>
-                      <p class="text-base-content/45">Payment reference</p>
-                      <p class="truncate font-mono">{{ inv.paymentreference || '—' }}</p>
-                    </div>
-                    <div>
-                      <p class="text-base-content/45">Source bank</p>
-                      <p class="truncate">{{ inv.latest_transaction?.source_bank || '—' }}</p>
-                    </div>
-                    <div v-if="type === 'PLAN_AUTHORIZATION'">
-                      <p class="text-base-content/45">Plan year</p>
-                      <p>{{ inv.annualprocurementplan?.year || '—' }}</p>
-                    </div>
-                    <div>
-                      <p class="text-base-content/45">Attempts</p>
-                      <p>{{ inv.latest_transaction?.verification_attempts || 0 }}</p>
-                    </div>
-                  </div>
+        <div v-else-if="!sortedItems.length" class="py-16 text-center text-base-content/50">
+          <Icon name="lucide:inbox" class="mx-auto mb-2 h-8 w-8" />
+          <p class="font-medium">No invoices match this view</p>
+          <p class="mt-1 text-xs">Change the stage filter or search term to see more results.</p>
+        </div>
 
-                  <div :class="['mt-3 rounded-md px-2.5 py-2 text-xs', deadlineTone(inv)]">
-                    <div class="flex items-center gap-1.5 font-medium">
-                      <Icon :name="queueStage(inv) === 'manual' ? 'lucide:triangle-alert' : 'lucide:clock-3'" />
+        <template v-else>
+          <div class="hidden overflow-x-auto lg:block">
+            <table class="table table-xs">
+              <thead>
+                <tr class="border-base-200 bg-base-200/45 text-base-content/65">
+                  <th><button class="flex items-center gap-1" @click="toggleSort('company')">Company / invoice <Icon :name="sortIcon('company')" /></button></th>
+                  <th class="text-right"><button class="ml-auto flex items-center gap-1" @click="toggleSort('amount')">Amount <Icon :name="sortIcon('amount')" /></button></th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('submitted')">Submitted <Icon :name="sortIcon('submitted')" /></button></th>
+                  <th>Payment details</th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('status')">Status <Icon :name="sortIcon('status')" /></button></th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('deadline')">Deadline <Icon :name="sortIcon('deadline')" /></button></th>
+                  <th class="text-center"><button class="mx-auto flex items-center gap-1" @click="toggleSort('attempts')">Tries <Icon :name="sortIcon('attempts')" /></button></th>
+                  <th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="inv in sortedItems" :key="inv.id" class="border-base-200 hover:bg-base-200/35">
+                  <td class="max-w-64 py-2.5">
+                    <p class="truncate font-semibold" :title="inv.company?.name">{{ inv.company?.name || 'Unknown company' }}</p>
+                    <div class="mt-0.5 flex items-center gap-2 text-[11px] text-base-content/55">
+                      <span class="font-mono">{{ inv.invoice_number }}</span>
+                      <span v-if="type === 'PLAN_AUTHORIZATION'" class="badge badge-ghost badge-xs">{{ inv.annualprocurementplan?.year || 'No year' }}</span>
+                    </div>
+                  </td>
+                  <td class="whitespace-nowrap text-right font-mono font-semibold tabular-nums">{{ inv.currency?.code }} {{ formatAmount(inv.total) }}</td>
+                  <td class="whitespace-nowrap text-xs">{{ formatDate(inv.latest_transaction?.created_at) }}</td>
+                  <td class="max-w-56 text-xs">
+                    <p class="truncate font-mono" :title="inv.paymentreference">{{ inv.paymentreference || '—' }}</p>
+                    <p class="mt-0.5 truncate text-base-content/50">{{ inv.latest_transaction?.source_bank || 'Bank not captured' }}</p>
+                  </td>
+                  <td><span :class="['badge badge-xs whitespace-nowrap', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span></td>
+                  <td class="min-w-48">
+                    <div :class="['flex items-center gap-1.5 text-xs font-medium', deadlineTextClass(inv)]">
+                      <Icon :name="queueStage(inv) === 'manual' ? 'lucide:triangle-alert' : 'lucide:clock-3'" class="h-3.5 w-3.5" />
                       {{ deadlineLabel(inv) }}
                     </div>
-                    <p class="mt-0.5 opacity-70">48 weekday-hours from submission; weekends excluded.</p>
-                  </div>
+                    <p class="mt-0.5 text-[11px] text-base-content/45">{{ queueStageLabel(inv) }}</p>
+                  </td>
+                  <td class="text-center font-mono tabular-nums">{{ inv.latest_transaction?.verification_attempts || 0 }}</td>
+                  <td>
+                    <div class="flex justify-end gap-1">
+                      <PaymenttransactionsLogs v-if="inv.latest_transaction?.id" :item="{ ...inv.latest_transaction, currency_code: inv.latest_transaction?.currency?.code || inv.currency?.code }" :logs-url="`/api/v1/pop-verifications/${inv.id}/attempt-logs`" />
+                      <button v-if="inv.latest_transaction?.id" class="btn btn-ghost btn-xs" title="View proof of payment" @click="openPop(inv.id)"><Icon name="lucide:file-text" /> POP</button>
+                      <button class="btn btn-success btn-xs" @click="openVerify(inv)"><Icon name="lucide:check" /> Verify</button>
+                      <button class="btn btn-ghost btn-xs text-error" title="Cancel proof of payment" @click="openCancel(inv)"><Icon name="lucide:x" /></button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-                  <div class="mt-3 flex flex-wrap gap-1 border-t border-base-200 pt-3">
-                    <PaymenttransactionsLogs
-                      v-if="inv.latest_transaction?.id"
-                      :item="{
-                        ...inv.latest_transaction,
-                        currency_code: inv.latest_transaction?.currency?.code || inv.currency?.code,
-                      }"
-                      :logs-url="`/api/v1/pop-verifications/${inv.id}/attempt-logs`"
-                    />
-                    <button
-                      v-if="inv.latest_transaction?.id"
-                      class="btn btn-ghost btn-xs"
-                      title="View proof of payment"
-                      @click="openPop(inv.id)"
-                    >
-                      <Icon name="lucide:file-text" /> POP
-                    </button>
-                    <button class="btn btn-success btn-xs" @click="openVerify(inv)">
-                      <Icon name="lucide:check" /> Verify
-                    </button>
-                    <button class="btn btn-error btn-outline btn-xs" @click="openCancel(inv)">
-                      <Icon name="lucide:x" /> Cancel
-                    </button>
-                  </div>
-                </article>
+          <div class="divide-y divide-base-200 lg:hidden">
+            <article v-for="inv in sortedItems" :key="inv.id" class="p-4">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="truncate font-semibold">{{ inv.company?.name || 'Unknown company' }}</p>
+                  <p class="font-mono text-xs text-base-content/55">{{ inv.invoice_number }}</p>
+                </div>
+                <p class="shrink-0 font-mono text-sm font-bold">{{ inv.currency?.code }} {{ formatAmount(inv.total) }}</p>
               </div>
-              </section>
-            </div>
+              <div class="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <div><p class="text-base-content/45">Payment reference</p><p class="truncate font-mono">{{ inv.paymentreference || '—' }}</p></div>
+                <div><p class="text-base-content/45">Source bank</p><p class="truncate">{{ inv.latest_transaction?.source_bank || '—' }}</p></div>
+                <div><p class="text-base-content/45">Submitted</p><p>{{ formatDate(inv.latest_transaction?.created_at) }}</p></div>
+                <div><p class="text-base-content/45">Attempts</p><p>{{ inv.latest_transaction?.verification_attempts || 0 }}</p></div>
+              </div>
+              <div class="mt-3 flex items-center justify-between gap-2 border-t border-base-200 pt-3">
+                <div>
+                  <span :class="['badge badge-xs', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span>
+                  <p :class="['mt-1 text-[11px] font-medium', deadlineTextClass(inv)]">{{ deadlineLabel(inv) }}</p>
+                </div>
+                <div class="flex gap-1">
+                  <button v-if="inv.latest_transaction?.id" class="btn btn-ghost btn-xs" @click="openPop(inv.id)"><Icon name="lucide:file-text" /> POP</button>
+                  <button class="btn btn-success btn-xs" @click="openVerify(inv)"><Icon name="lucide:check" /> Verify</button>
+                  <button class="btn btn-ghost btn-xs text-error" @click="openCancel(inv)"><Icon name="lucide:x" /></button>
+                </div>
+              </div>
+            </article>
           </div>
 
           <div v-if="meta.last_page > 1" class="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -180,8 +180,8 @@
               <button class="btn btn-sm join-item" :disabled="meta.current_page >= meta.last_page || loading" @click="goTo(meta.current_page + 1)">Next</button>
             </div>
           </div>
-        </div>
-      </div>
+        </template>
+      </section>
     </div>
 
     <!-- Verify modal — search + claim + settle -->
@@ -471,6 +471,9 @@ const meta = ref({ current_page: 1, last_page: 1, total: 0, per_page: 200 })
 const loading = ref(false)
 const type = ref('REGISTRATION')
 const searchInput = ref('')
+const stageFilter = ref('all')
+const sortKey = ref('deadline')
+const sortDirection = ref('asc')
 const activeInvoice = ref(null)
 const verifyNotes = ref('')
 const cancelNotes = ref('')
@@ -542,35 +545,72 @@ const queueStage = (inv) => {
   return 'pending'
 }
 
-const kanbanColumns = computed(() => [
+const queueStats = computed(() => [
+  {
+    key: 'all',
+    label: 'All invoices',
+    value: items.value.length,
+    barClass: 'bg-base-content/30',
+  },
   {
     key: 'pending',
-    title: 'Pending verification',
-    description: 'Submitted and waiting for the first verification attempt.',
-    icon: 'lucide:inbox',
-    iconClass: 'bg-info/10 text-info',
-    badgeClass: 'badge-info',
-    items: items.value.filter(inv => queueStage(inv) === 'pending'),
+    label: 'Pending verification',
+    value: items.value.filter(inv => queueStage(inv) === 'pending').length,
+    barClass: 'bg-info',
   },
   {
     key: 'progress',
-    title: 'Verification in progress',
-    description: 'Automatic or officer verification has started.',
-    icon: 'lucide:loader-circle',
-    iconClass: 'bg-warning/10 text-warning',
-    badgeClass: 'badge-warning',
-    items: items.value.filter(inv => queueStage(inv) === 'progress'),
+    label: 'Verification in progress',
+    value: items.value.filter(inv => queueStage(inv) === 'progress').length,
+    barClass: 'bg-warning',
   },
   {
     key: 'manual',
-    title: 'Forwarded for manual verification',
-    description: 'Unresolved after 48 hours, excluding weekends.',
-    icon: 'lucide:user-round-search',
-    iconClass: 'bg-error/10 text-error',
-    badgeClass: 'badge-error',
-    items: items.value.filter(inv => queueStage(inv) === 'manual'),
+    label: 'Manual verification',
+    value: items.value.filter(inv => queueStage(inv) === 'manual').length,
+    barClass: 'bg-error',
   },
 ])
+
+const filteredItems = computed(() => stageFilter.value === 'all'
+  ? items.value
+  : items.value.filter(inv => queueStage(inv) === stageFilter.value))
+
+const sortValue = (inv, key) => {
+  if (key === 'company') return inv.company?.name || ''
+  if (key === 'amount') return Number(inv.total) || 0
+  if (key === 'submitted') return new Date(submittedAt(inv) || 0).getTime()
+  if (key === 'status') return matchStatusLabel(inv.latest_transaction?.status)
+  if (key === 'deadline') return addBusinessHours(submittedAt(inv), 48)?.getTime() || 0
+  if (key === 'attempts') return Number(inv.latest_transaction?.verification_attempts) || 0
+  return ''
+}
+
+const sortedItems = computed(() => [...filteredItems.value].sort((left, right) => {
+  const leftValue = sortValue(left, sortKey.value)
+  const rightValue = sortValue(right, sortKey.value)
+  const comparison = typeof leftValue === 'string'
+    ? leftValue.localeCompare(String(rightValue), undefined, { sensitivity: 'base' })
+    : leftValue - rightValue
+
+  return sortDirection.value === 'asc' ? comparison : -comparison
+}))
+
+const toggleSort = (key) => {
+  if (sortKey.value === key) {
+    sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
+    return
+  }
+
+  sortKey.value = key
+  sortDirection.value = key === 'company' || key === 'status' ? 'asc' : 'desc'
+}
+
+const sortIcon = key => sortKey.value !== key
+  ? 'lucide:chevrons-up-down'
+  : sortDirection.value === 'asc'
+    ? 'lucide:chevron-up'
+    : 'lucide:chevron-down'
 
 const deadlineLabel = (inv) => {
   const submitted = submittedAt(inv)
@@ -588,11 +628,18 @@ const deadlineLabel = (inv) => {
   return `${remainingHours} business hour${remainingHours === 1 ? '' : 's'} remaining`
 }
 
-const deadlineTone = inv => queueStage(inv) === 'manual'
-  ? 'bg-error/10 text-error'
+const deadlineTextClass = inv => queueStage(inv) === 'manual'
+  ? 'text-error'
   : queueStage(inv) === 'progress'
-    ? 'bg-warning/10 text-warning'
-    : 'bg-info/10 text-info'
+    ? 'text-warning'
+    : 'text-info'
+
+const queueStageLabel = (inv) => {
+  const stage = queueStage(inv)
+  if (stage === 'manual') return 'Manual verification'
+  if (stage === 'progress') return 'Verification in progress'
+  return 'Pending verification'
+}
 
 const confidenceBadge = (n) => {
   const v = Number(n) || 0
@@ -649,6 +696,7 @@ const goTo = (p) => fetchList(p)
 const setType = (t) => {
   if (type.value === t) return
   type.value = t
+  stageFilter.value = 'all'
   reload()
 }
 const onSearch = () => {
