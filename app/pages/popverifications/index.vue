@@ -99,7 +99,7 @@
                   <th><button class="flex items-center gap-1" @click="toggleSort('submitted')">Submitted <Icon :name="sortIcon('submitted')" /></button></th>
                   <th>Payment details</th>
                   <th><button class="flex items-center gap-1" @click="toggleSort('status')">Status <Icon :name="sortIcon('status')" /></button></th>
-                  <th><button class="flex items-center gap-1" @click="toggleSort('deadline')">Deadline <Icon :name="sortIcon('deadline')" /></button></th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('deadline')">Queue age <Icon :name="sortIcon('deadline')" /></button></th>
                   <th class="text-center"><button class="mx-auto flex items-center gap-1" @click="toggleSort('attempts')">Tries <Icon :name="sortIcon('attempts')" /></button></th>
                   <th class="text-right">Actions</th>
                 </tr>
@@ -121,15 +121,25 @@
                   </td>
                   <td><span :class="['badge badge-xs whitespace-nowrap', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span></td>
                   <td class="min-w-48">
-                    <div :class="['flex items-center gap-1.5 text-xs font-medium', deadlineTextClass(inv)]">
-                      <Icon :name="queueStage(inv) === 'manual' ? 'lucide:triangle-alert' : 'lucide:clock-3'" class="h-3.5 w-3.5" />
-                      {{ deadlineLabel(inv) }}
+                    <div class="flex items-center justify-between gap-2 text-[11px]">
+                      <span class="font-semibold">{{ queueAgeLabel(inv) }}</span>
+                      <span :class="deadlineTextClass(inv)">{{ deadlineLabel(inv) }}</span>
                     </div>
+                    <progress :class="['progress mt-1 h-1.5 w-full', queueAgeProgressClass(inv)]" :value="Math.min(queueAgeHours(inv), 48)" max="48" />
                     <p class="mt-0.5 text-[11px] text-base-content/45">{{ queueStageLabel(inv) }}</p>
                   </td>
                   <td class="text-center font-mono tabular-nums">{{ inv.latest_transaction?.verification_attempts || 0 }}</td>
                   <td>
-                    <details class="dropdown dropdown-end block text-left">
+                    <button
+                      v-if="!activeClaim(inv)"
+                      class="btn btn-success btn-outline btn-xs whitespace-nowrap"
+                      :disabled="claimBusyId === inv.id"
+                      @click="pickInvoice(inv)"
+                    >
+                      <span v-if="claimBusyId === inv.id" class="loading loading-spinner loading-xs" />
+                      <Icon v-else name="lucide:hand" /> Pick invoice
+                    </button>
+                    <details v-else-if="activeClaim(inv)?.is_mine" class="dropdown dropdown-end block text-left">
                       <summary class="btn btn-ghost btn-xs list-none whitespace-nowrap">
                         Actions <Icon name="lucide:chevron-down" class="h-3.5 w-3.5" />
                       </summary>
@@ -154,12 +164,24 @@
                         </li>
                         <li class="my-1 border-t border-base-200" />
                         <li>
+                          <button @click="runMenuAction($event, () => releaseInvoice(inv))">
+                            <Icon name="lucide:log-out" /> Release invoice
+                          </button>
+                        </li>
+                        <li>
                           <button class="text-error" @click="runMenuAction($event, () => openCancel(inv))">
                             <Icon name="lucide:circle-x" /> Cancel proof of payment
                           </button>
                         </li>
                       </ul>
                     </details>
+                    <div v-else class="flex items-center justify-end gap-2 text-right text-xs">
+                      <Icon name="lucide:lock-keyhole" class="h-4 w-4 shrink-0 text-warning" />
+                      <span class="max-w-32">
+                        <span class="block truncate font-medium" :title="activeClaim(inv)?.owner?.name">{{ activeClaim(inv)?.owner?.name || 'Another officer' }}</span>
+                        <span class="block text-[10px] text-base-content/45">{{ claimRemainingLabel(inv) }}</span>
+                      </span>
+                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -184,9 +206,19 @@
               <div class="mt-3 flex items-center justify-between gap-2 border-t border-base-200 pt-3">
                 <div>
                   <span :class="['badge badge-xs', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span>
-                  <p :class="['mt-1 text-[11px] font-medium', deadlineTextClass(inv)]">{{ deadlineLabel(inv) }}</p>
+                  <p class="mt-1 text-[11px] font-semibold">{{ queueAgeLabel(inv) }}</p>
+                  <p :class="['text-[11px]', deadlineTextClass(inv)]">{{ deadlineLabel(inv) }}</p>
                 </div>
-                <details class="dropdown dropdown-end dropdown-top">
+                <button
+                  v-if="!activeClaim(inv)"
+                  class="btn btn-success btn-outline btn-sm"
+                  :disabled="claimBusyId === inv.id"
+                  @click="pickInvoice(inv)"
+                >
+                  <span v-if="claimBusyId === inv.id" class="loading loading-spinner loading-xs" />
+                  <Icon v-else name="lucide:hand" /> Pick invoice
+                </button>
+                <details v-else-if="activeClaim(inv)?.is_mine" class="dropdown dropdown-end dropdown-top">
                   <summary class="btn btn-sm list-none">Actions <Icon name="lucide:chevron-down" class="h-4 w-4" /></summary>
                   <ul class="menu dropdown-content z-30 mb-1 w-56 rounded-box border border-base-200 bg-base-100 p-1 shadow-lg">
                     <li><button class="text-success" @click="runMenuAction($event, () => openVerify(inv))"><Icon name="lucide:badge-check" /> Verify payment</button></li>
@@ -200,9 +232,14 @@
                       />
                     </li>
                     <li class="my-1 border-t border-base-200" />
+                    <li><button @click="runMenuAction($event, () => releaseInvoice(inv))"><Icon name="lucide:log-out" /> Release invoice</button></li>
                     <li><button class="text-error" @click="runMenuAction($event, () => openCancel(inv))"><Icon name="lucide:circle-x" /> Cancel proof of payment</button></li>
                   </ul>
                 </details>
+                <div v-else class="flex max-w-40 items-center gap-2 text-right text-xs">
+                  <Icon name="lucide:lock-keyhole" class="h-4 w-4 shrink-0 text-warning" />
+                  <span class="min-w-0"><span class="block truncate font-medium">{{ activeClaim(inv)?.owner?.name || 'Another officer' }}</span><span class="text-[10px] text-base-content/45">{{ claimRemainingLabel(inv) }}</span></span>
+                </div>
               </div>
             </article>
           </div>
@@ -516,6 +553,7 @@ const verifyNotes = ref('')
 const cancelNotes = ref('')
 const cancelError = ref('')
 const busy = ref(false)
+const claimBusyId = ref(null)
 const candidates = ref([])
 const pop = ref(null)
 const wallet = ref([])
@@ -665,6 +703,45 @@ const deadlineLabel = (inv) => {
   return `${remainingHours} business hour${remainingHours === 1 ? '' : 's'} remaining`
 }
 
+const activeClaim = (inv) => {
+  const claim = inv.verification_claim
+  const expiresAt = new Date(claim?.expires_at).getTime()
+
+  return claim && Number.isFinite(expiresAt) && expiresAt > nowTick.value ? claim : null
+}
+
+const queueAgeHours = (inv) => {
+  const claimedAt = activeClaim(inv)?.claimed_at
+  const end = claimedAt ? new Date(claimedAt).getTime() : nowTick.value
+
+  return Math.max(0, businessMillisecondsBetween(submittedAt(inv), end) / 3600000)
+}
+
+const queueAgeLabel = (inv) => {
+  const hours = queueAgeHours(inv)
+  const roundedHours = Math.floor(hours)
+  const days = Math.floor(roundedHours / 24)
+  const remainingHours = roundedHours % 24
+  const duration = days > 0 ? `${days}d ${remainingHours}h` : `${roundedHours}h`
+
+  return activeClaim(inv) ? `Picked after ${duration}` : `Waiting ${duration}`
+}
+
+const queueAgeProgressClass = (inv) => {
+  const hours = queueAgeHours(inv)
+  if (hours >= 48) return 'progress-error'
+  if (hours >= 24) return 'progress-warning'
+  return 'progress-info'
+}
+
+const claimRemainingLabel = (inv) => {
+  const expiresAt = new Date(activeClaim(inv)?.expires_at).getTime()
+  if (!Number.isFinite(expiresAt)) return 'Claim expired'
+
+  const minutes = Math.max(1, Math.ceil((expiresAt - nowTick.value) / 60000))
+  return `${minutes} min remaining`
+}
+
 const deadlineTextClass = inv => queueStage(inv) === 'manual'
   ? 'text-error'
   : queueStage(inv) === 'progress'
@@ -707,6 +784,43 @@ const closeActionMenu = (event) => {
 const runMenuAction = (event, action) => {
   closeActionMenu(event)
   action()
+}
+
+const updateInvoiceClaim = (invoiceId, claim) => {
+  const invoice = items.value.find(item => item.id === invoiceId)
+  if (invoice) invoice.verification_claim = claim
+}
+
+const pickInvoice = async (inv) => {
+  claimBusyId.value = inv.id
+  const { data, error } = await helper.claim(inv.id)
+  claimBusyId.value = null
+
+  if (error.value) {
+    const message = error.value?.data?.message || error.value?.message || 'This invoice could not be picked.'
+    toast.error({ title: 'Invoice unavailable', message, position: 'topRight', layout: 2 })
+    await fetchList(meta.value.current_page)
+    return
+  }
+
+  updateInvoiceClaim(inv.id, data.value?.data?.claim ?? null)
+  toast.success({ title: 'Invoice picked', message: 'Verification actions are now available to you.', position: 'topRight', layout: 2 })
+}
+
+const releaseInvoice = async (inv) => {
+  claimBusyId.value = inv.id
+  const { error } = await helper.release(inv.id)
+  claimBusyId.value = null
+
+  if (error.value) {
+    const message = error.value?.data?.message || error.value?.message || 'This invoice could not be released.'
+    toast.error({ title: 'Release failed', message, position: 'topRight', layout: 2 })
+    await fetchList(meta.value.current_page)
+    return
+  }
+
+  updateInvoiceClaim(inv.id, null)
+  toast.success({ title: 'Invoice released', message: 'Another officer can now pick this invoice.', position: 'topRight', layout: 2 })
 }
 
 const openPop = async (invoiceId) => {

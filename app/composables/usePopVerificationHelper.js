@@ -27,6 +27,24 @@ export const usePopVerificationHelper = () => {
     }
   }
 
+  const claim = async (invoiceId) => {
+    try {
+      const data = await client(`/api/v1/pop-verifications/${invoiceId}/claim`, { method: 'POST' })
+      return { data: ref(data), error: ref(null) }
+    } catch (err) {
+      return { data: ref(null), error: ref(err) }
+    }
+  }
+
+  const release = async (invoiceId) => {
+    try {
+      const data = await client(`/api/v1/pop-verifications/${invoiceId}/claim`, { method: 'DELETE' })
+      return { data: ref(data), error: ref(null) }
+    } catch (err) {
+      return { data: ref(null), error: ref(err) }
+    }
+  }
+
   const cancel = async (invoiceId, payload) => {
     try {
       const data = await client(`/api/v1/pop-verifications/${invoiceId}/cancel`, {
@@ -79,5 +97,5 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  return { list, manualVerify, cancel, popUrl, searchBankTransactions, manualBankSearch, claimAndSettle }
+  return { list, claim, release, manualVerify, cancel, popUrl, searchBankTransactions, manualBankSearch, claimAndSettle }
 }
