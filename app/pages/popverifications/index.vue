@@ -490,14 +490,16 @@ useHead({ title: 'POP Verifications' })
 
 const helper = usePopVerificationHelper()
 const toast = useToast()
+const route = useRoute()
 const { can } = useCheckPermission()
 const canAccess = computed(() => can('can.verify.payments'))
+const requestedType = String(route.query.type ?? '')
 
 const items = ref([])
 const meta = ref({ current_page: 1, last_page: 1, total: 0, per_page: 200 })
 const loading = ref(false)
-const type = ref('REGISTRATION')
-const searchInput = ref('')
+const type = ref(['REGISTRATION', 'PLAN_AUTHORIZATION'].includes(requestedType) ? requestedType : 'REGISTRATION')
+const searchInput = ref(String(route.query.invoice ?? ''))
 const stageFilter = ref('all')
 const sortKey = ref('deadline')
 const sortDirection = ref('asc')
@@ -516,6 +518,7 @@ const hasSearched = ref(false)
 const selectedBtId = ref(null)
 const manualQuery = ref('')
 const claimFeedback = ref(null)
+const linkedInvoiceOpened = ref(null)
 const nowTick = ref(Date.now())
 let searchTimer = null
 let clockTimer = null
@@ -758,6 +761,7 @@ const pickInvoice = async (inv) => {
   }
 
   updateInvoiceClaim(inv.id, data.value?.data?.claim ?? null)
+  refreshMyTasks()
   toast.success({ title: 'Invoice picked', message: 'Verification actions are now available to you.', position: 'topRight', layout: 2 })
 }
 
@@ -774,6 +778,7 @@ const releaseInvoice = async (inv) => {
   }
 
   updateInvoiceClaim(inv.id, null)
+  refreshMyTasks()
   toast.success({ title: 'Invoice released', message: 'Another officer can now pick this invoice.', position: 'topRight', layout: 2 })
 }
 
@@ -801,6 +806,7 @@ const fetchList = async (page = 1) => {
       total: payload.total ?? 0,
       per_page: payload.per_page ?? meta.value.per_page,
     }
+    openLinkedInvoice()
   }
   loading.value = false
 }
@@ -816,6 +822,19 @@ const setType = (t) => {
 const onSearch = () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => fetchList(1), 300)
+}
+
+const refreshMyTasks = () => window.dispatchEvent(new Event('my-tasks:refresh'))
+
+const openLinkedInvoice = () => {
+  const invoiceNumber = String(route.query.invoice ?? '')
+  if (!invoiceNumber || linkedInvoiceOpened.value === invoiceNumber) return
+
+  const invoice = items.value.find(item => item.invoice_number === invoiceNumber)
+  if (!invoice || !activeClaim(invoice)?.is_mine) return
+
+  linkedInvoiceOpened.value = invoiceNumber
+  openVerify(invoice)
 }
 
 const openVerify = async (inv) => {
@@ -890,6 +909,7 @@ const confirmClaimAndSettle = async () => {
   const message = data.value?.message || 'Bank transaction claimed and invoice settled successfully.'
   claimFeedback.value = { type: 'success', message }
   toast.success({ title: 'Claim successful', message, position: 'topRight', layout: 2 })
+  refreshMyTasks()
   closeVerify()
   await fetchList(meta.value.current_page)
 }
@@ -906,6 +926,7 @@ const confirmCancel = async () => {
   const { error } = await helper.cancel(activeInvoice.value.id, { notes: cancelNotes.value })
   busy.value = false
   if (!error.value) {
+    refreshMyTasks()
     closeCancel()
     await fetchList(meta.value.current_page)
   }
@@ -931,6 +952,17 @@ onMounted(() => {
     nowTick.value = Date.now()
   }, 60000)
   if (canAccess.value) fetchList(1)
+})
+
+watch(() => route.query.invoice, async (invoiceNumber) => {
+  const value = String(invoiceNumber ?? '')
+  if (!value) return
+
+  linkedInvoiceOpened.value = null
+  const linkedType = String(route.query.type ?? '')
+  if (['REGISTRATION', 'PLAN_AUTHORIZATION'].includes(linkedType)) type.value = linkedType
+  searchInput.value = value
+  await fetchList(1)
 })
 
 onBeforeUnmount(() => {

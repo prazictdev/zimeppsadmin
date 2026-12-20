@@ -64,10 +64,10 @@
               <span :class="['badge badge-sm shrink-0 border-0', ageClass(task)]">{{ ageLabel(task) }}</span>
             </span>
             <span class="mt-0.5 block truncate text-xs text-base-content/50">
-              {{ task.title }} · {{ task.registration_number ?? 'No registration number' }} · {{ task.year }}
+              {{ taskSummary(task) }}
             </span>
             <span v-if="task.notes" class="mt-1 line-clamp-1 block text-xs text-base-content/65">{{ task.notes }}</span>
-            <span class="mt-1 block text-[0.68rem] text-base-content/40">Assigned by {{ fullName(task.assigned_by) }}</span>
+            <span class="mt-1 block text-[0.68rem] text-base-content/40">{{ taskSource(task) }}</span>
           </span>
           <Icon name="lucide:arrow-up-right" class="h-4 w-4 shrink-0 text-base-content/20 group-hover:text-violet-700" />
         </button>
@@ -134,6 +134,20 @@ function fullName(userRecord) {
   return [userRecord?.name, userRecord?.lastname].filter(Boolean).join(' ') || 'System'
 }
 
+function taskSummary(task) {
+  if (task.type === 'POP_VERIFICATION') {
+    const amount = Number(task.amount)
+    const formattedAmount = Number.isFinite(amount) ? amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'
+    return `${task.title} · ${task.invoice_number ?? 'No invoice number'} · ${task.currency ?? ''} ${formattedAmount}`.trim()
+  }
+
+  return `${task.title} · ${task.registration_number ?? 'No registration number'} · ${task.year}`
+}
+
+function taskSource(task) {
+  return task.type === 'POP_VERIFICATION' ? 'Picked by you' : `Assigned by ${fullName(task.assigned_by)}`
+}
+
 function ageSeconds(task) {
   if (task.assigned_at) return Math.max(0, Math.floor((clock.value - new Date(task.assigned_at).getTime()) / 1000))
   return Number(task.age_seconds || 0)
@@ -161,11 +175,13 @@ watch(currentUserId, (userId, previousUserId) => {
 
 onMounted(() => {
   loadTasks()
+  window.addEventListener('my-tasks:refresh', loadTasks)
   refreshTimer = setInterval(loadTasks, 60000)
   clockTimer = setInterval(() => { clock.value = Date.now() }, 60000)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('my-tasks:refresh', loadTasks)
   if (refreshTimer) clearInterval(refreshTimer)
   if (clockTimer) clearInterval(clockTimer)
 })
