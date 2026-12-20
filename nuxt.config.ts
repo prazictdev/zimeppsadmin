@@ -26,6 +26,11 @@ export default defineNuxtConfig({
   pinia:{
     storesDirs: ['./stores'],
    },
+  runtimeConfig: {
+    public: {
+      turnstileSiteKey: process.env.NUXT_PUBLIC_TURNSTILE_SITE_KEY || '',
+    },
+  },
   sanctum: {
     baseUrl: process.env.NUXT_PUBLIC_API_BASE || 'http://localhost:8000',
     mode: 'token',
