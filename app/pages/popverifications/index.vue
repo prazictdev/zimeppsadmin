@@ -260,7 +260,7 @@
 
     <!-- Verify modal — search + claim + settle -->
     <dialog id="pop_verify_modal" class="modal">
-      <div class="modal-box max-w-4xl">
+      <div class="modal-box max-w-6xl">
         <div class="flex items-center justify-between border-b border-base-200 pb-2">
           <h3 class="text-lg font-bold">Verify invoice via bank transaction</h3>
           <button class="btn btn-ghost btn-circle" @click="closeVerify">
@@ -268,138 +268,91 @@
           </button>
         </div>
 
-        <div
-          v-if="activeInvoice?.latest_transaction?.status === 'MATCH_FAILED'"
-          role="alert"
-          class="alert alert-error mt-3"
-        >
-          <Icon name="lucide:search-x" />
-          <div>
-            <p class="font-semibold">Automatic CRM matching failed</p>
-            <p class="text-xs">
-              No matching transaction was found within 24 hours. Review the captured reference and use the search below.
-            </p>
+        <!-- Wallet balances are the first reconciliation context an officer sees. -->
+        <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
+          <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2">
+            <div class="flex items-center gap-2">
+              <Icon name="lucide:wallet-cards" class="h-4 w-4 text-primary" />
+              <h4 class="text-sm font-bold">Company wallet balances</h4>
+            </div>
+            <span class="text-[0.68rem] text-base-content/45">Unutilised claimed funds</span>
           </div>
-        </div>
-
-        <!-- Invoice summary -->
-        <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
-          <div class="rounded border border-base-200 p-3">
-            <p class="font-semibold mb-2">Invoice</p>
-            <table class="table table-xs">
-              <tbody>
-                <tr><td class="text-base-content/60">Number</td><td class="font-mono">{{ activeInvoice?.invoice_number }}</td></tr>
-                <tr><td class="text-base-content/60">Company</td><td>{{ activeInvoice?.company?.name || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Total</td><td class="font-mono">{{ activeInvoice?.currency?.code }} {{ formatAmount(activeInvoice?.total) }}</td></tr>
-                <tr><td class="text-base-content/60">Outstanding</td><td class="font-mono font-semibold">{{ activeInvoice?.currency?.code }} {{ formatAmount(activeInvoice?.remaining_balance) }}</td></tr>
-                <tr><td class="text-base-content/60">Bank account</td><td>{{ activeInvoice?.inventoryitem?.bankaccounttype?.name || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Payment ref</td><td class="font-mono">{{ activeInvoice?.paymentreference || '—' }}</td></tr>
-              </tbody>
+          <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50">
+            <span class="loading loading-spinner loading-xs" /> Loading balances…
+          </div>
+          <div v-else-if="!wallet.length" class="px-3 py-5 text-center text-xs text-base-content/50">
+            No available wallet balance for this company.
+          </div>
+          <div v-else class="overflow-x-auto">
+            <table class="table table-xs min-w-[650px]">
+              <thead><tr><th>Bank account</th><th>Currency</th><th class="text-right">Deposited</th><th class="text-right">Used</th><th class="text-right">Available</th><th class="text-right">Rows</th></tr></thead>
+              <tbody><tr v-for="(w, i) in wallet" :key="i"><td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code }}</td><td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td><td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td><td class="text-right font-mono font-bold text-success">{{ formatAmount(w.available) }}</td><td class="text-right">{{ w.suspense_count }}</td></tr></tbody>
             </table>
           </div>
+        </section>
 
-          <!-- Submitted POP -->
-          <div class="rounded border border-base-200 p-3">
-            <p class="font-semibold mb-2">Submitted proof of payment</p>
-            <table class="table table-xs">
-              <tbody>
-                <tr><td class="text-base-content/60">Source bank</td><td>{{ pop?.source_bank || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Account name</td><td>{{ pop?.account_name || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Account number</td><td class="font-mono">{{ pop?.account_number || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Source reference</td><td class="font-mono">{{ pop?.source_reference || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">STAN code</td><td class="font-mono">{{ pop?.stan_code || '—' }}</td></tr>
-                <tr><td class="text-base-content/60">Amount</td><td class="font-mono">{{ pop?.currency?.code || activeInvoice?.currency?.code }} {{ formatAmount(pop?.amount) }}</td></tr>
-                <tr><td class="text-base-content/60">Payment date</td><td>{{ formatDate(pop?.payment_date) }}</td></tr>
-                <tr><td class="text-base-content/60">Submitted at</td><td>{{ formatDate(pop?.created_at) }}</td></tr>
-                <tr v-if="pop?.notes"><td class="text-base-content/60">Notes</td><td class="text-xs italic">"{{ pop.notes }}"</td></tr>
-              </tbody>
+        <!-- Invoice details -->
+        <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
+          <div class="border-b border-base-200 bg-base-200/40 px-3 py-2"><h4 class="text-sm font-bold">Invoice details</h4></div>
+          <div class="overflow-x-auto">
+            <table class="table table-xs min-w-[900px]">
+              <thead><tr><th>Invoice number</th><th>Company</th><th class="text-right">Total</th><th class="text-right">Outstanding</th><th>Bank account</th><th>Payment reference</th></tr></thead>
+              <tbody><tr><td class="font-mono font-semibold">{{ activeInvoice?.invoice_number || '—' }}</td><td>{{ activeInvoice?.company?.name || '—' }}</td><td class="text-right font-mono">{{ activeInvoice?.currency?.code }} {{ formatAmount(activeInvoice?.total) }}</td><td class="text-right font-mono font-bold text-error">{{ activeInvoice?.currency?.code }} {{ formatAmount(activeInvoice?.remaining_balance) }}</td><td>{{ activeInvoice?.inventoryitem?.bankaccounttype?.name || '—' }}</td><td class="font-mono">{{ activeInvoice?.paymentreference || '—' }}</td></tr></tbody>
             </table>
           </div>
-        </div>
+        </section>
 
-        <!-- Wallet balances -->
-        <div class="mt-3 rounded border border-base-200 p-3">
-          <p class="font-semibold mb-2 flex items-center gap-1">
-            <Icon name="lucide:wallet" class="h-4 w-4" />
-            Company wallet (unutilised claimed funds)
-          </p>
-          <div v-if="!wallet.length" class="text-sm text-base-content/50">
-            No claimed funds in the wallet. Claiming a bank transaction below adds funds here, which the settlement then consumes.
+        <!-- Submitted POP -->
+        <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
+          <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2"><h4 class="text-sm font-bold">Submitted proof of payment</h4><button class="btn btn-ghost btn-xs" @click="openPop(activeInvoice?.id)"><Icon name="lucide:external-link" /> View document</button></div>
+          <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50"><span class="loading loading-spinner loading-xs" /> Loading proof details…</div>
+          <div v-else class="overflow-x-auto">
+            <table class="table table-xs min-w-[1150px]">
+              <thead><tr><th>Source bank</th><th>Account name</th><th>Account number</th><th>Source reference</th><th>STAN code</th><th class="text-right">Amount</th><th>Payment date</th><th>Submitted at</th><th>Notes</th></tr></thead>
+              <tbody><tr><td>{{ pop?.source_bank || '—' }}</td><td>{{ pop?.account_name || '—' }}</td><td class="font-mono">{{ pop?.account_number || '—' }}</td><td class="font-mono">{{ pop?.source_reference || '—' }}</td><td class="font-mono">{{ pop?.stan_code || '—' }}</td><td class="text-right font-mono font-semibold">{{ pop?.currency?.code || activeInvoice?.currency?.code }} {{ formatAmount(pop?.amount) }}</td><td>{{ formatDate(pop?.payment_date) }}</td><td>{{ formatDate(pop?.created_at) }}</td><td class="max-w-56 truncate" :title="pop?.notes">{{ pop?.notes || '—' }}</td></tr></tbody>
+            </table>
           </div>
-          <table v-else class="table table-xs">
-            <thead>
-              <tr>
-                <th>Bank account</th>
-                <th>Currency</th>
-                <th class="text-right">Deposited</th>
-                <th class="text-right">Used</th>
-                <th class="text-right">Available</th>
-                <th class="text-right">Rows</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(w, i) in wallet" :key="i">
-                <td>{{ w.bankaccount_type || '—' }}</td>
-                <td>{{ w.currency_code }}</td>
-                <td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td>
-                <td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td>
-                <td class="text-right font-mono font-semibold">{{ formatAmount(w.available) }}</td>
-                <td class="text-right">{{ w.suspense_count }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        </section>
 
-        <!-- Manual search -->
-        <div class="mt-3 rounded border border-base-200 p-3">
-          <p class="font-semibold mb-2 flex items-center gap-1">
+        <!-- Officer-initiated search -->
+        <div class="mt-3 rounded-lg border border-base-300 p-3">
+          <p class="mb-1 flex items-center gap-1 text-sm font-bold">
             <Icon name="lucide:search" class="h-4 w-4" />
-            Manual search
+            Search bank transactions
           </p>
-          <p class="text-xs text-base-content/60 mb-2">
-            Searches PENDING bank transactions by description, source reference, statement reference, or reference number.
+          <p class="mb-2 text-xs text-base-content/55">
+            Enter a description, source reference, statement reference, STAN, or reference number. No search runs automatically.
           </p>
           <form class="flex gap-2" @submit.prevent="runManualSearch">
             <input
               v-model="manualQuery"
               type="text"
               class="input input-bordered input-sm flex-1"
-              placeholder="e.g. EGP-INV-... or transaction narration"
+              placeholder="Enter at least 3 characters"
               minlength="3"
+              autocomplete="off"
             />
-            <button type="submit" class="btn btn-sm btn-primary" :disabled="searching || manualQuery.trim().length < 3">
-              <Icon name="lucide:search" class="h-4 w-4" /> Search
-            </button>
-            <button
-              v-if="searchMode === 'manual'"
-              type="button"
-              class="btn btn-sm btn-ghost"
-              @click="runSearch"
-              title="Switch back to AI auto-match"
-            >
-              <Icon name="lucide:rotate-ccw" class="h-4 w-4" /> Auto-match
+            <button type="submit" class="btn btn-sm" :disabled="searching || manualQuery.trim().length < 3">
+              <span v-if="searching" class="loading loading-spinner loading-xs" />
+              <Icon v-else name="lucide:search" class="h-4 w-4" /> Search
             </button>
           </form>
         </div>
 
         <!-- Candidates -->
         <div class="mt-3">
-          <div class="flex items-center justify-between mb-2">
-            <p class="text-sm font-semibold">
-              <template v-if="searchMode === 'manual'">Manual search results</template>
-              <template v-else>Matching bank transactions (auto)</template>
-            </p>
-            <button v-if="searchMode === 'auto'" class="btn btn-ghost btn-xs" :disabled="searching" @click="runSearch">
-              <Icon name="lucide:refresh-cw" /> Re-run auto-match
-            </button>
-          </div>
+          <div class="mb-2 flex items-center justify-between"><p class="text-sm font-bold">Bank transaction search results</p><span v-if="hasSearched" class="text-xs text-base-content/45">{{ candidates.length }} found</span></div>
 
           <div v-if="searching" class="flex justify-center py-6">
             <span class="loading loading-spinner loading-md" />
           </div>
-          <div v-else-if="!candidates.length" class="text-center py-6 text-sm text-base-content/60">
-            <Icon name="lucide:search-x" class="h-5 w-5 mx-auto mb-1" />
-            No matching bank transactions found. Use the fallback below if you've confirmed the POP out-of-band.
+          <div v-else-if="!hasSearched" class="border border-dashed border-base-300 py-8 text-center text-sm text-base-content/55">
+            <Icon name="lucide:text-cursor-input" class="mx-auto mb-1 h-5 w-5" />
+            Enter a search phrase above to find pending bank transactions.
+          </div>
+          <div v-else-if="!candidates.length" class="border border-dashed border-base-300 py-8 text-center text-sm text-base-content/55">
+            <Icon name="lucide:search-x" class="mx-auto mb-1 h-5 w-5" />
+            No pending bank transactions matched that search phrase.
           </div>
           <div v-else class="overflow-x-auto">
             <table class="table table-xs">
@@ -557,11 +510,12 @@ const claimBusyId = ref(null)
 const candidates = ref([])
 const pop = ref(null)
 const wallet = ref([])
+const contextLoading = ref(false)
 const searching = ref(false)
+const hasSearched = ref(false)
 const selectedBtId = ref(null)
 const manualQuery = ref('')
 const claimFeedback = ref(null)
-const searchMode = ref('auto')   // 'auto' (scored) or 'manual' (LIKE search)
 const nowTick = ref(Date.now())
 let searchTimer = null
 let clockTimer = null
@@ -864,44 +818,36 @@ const onSearch = () => {
   searchTimer = setTimeout(() => fetchList(1), 300)
 }
 
-const openVerify = (inv) => {
+const openVerify = async (inv) => {
   activeInvoice.value = inv
   verifyNotes.value = ''
   candidates.value = []
-  pop.value = inv?.latest_transaction || null  // seed from list payload; refresh from /search response below
+  pop.value = inv?.latest_transaction || null // Seed immediately; the context endpoint refreshes the full POP.
   wallet.value = []
   selectedBtId.value = null
   manualQuery.value = ''
+  hasSearched.value = false
   claimFeedback.value = null
-  searchMode.value = 'auto'
   document.getElementById('pop_verify_modal').showModal()
-  runSearch()
-}
-const closeVerify = () => document.getElementById('pop_verify_modal').close()
-
-const runSearch = async () => {
-  if (!activeInvoice.value) return
-  searchMode.value = 'auto'
-  selectedBtId.value = null
-  claimFeedback.value = null
-  searching.value = true
-  const { data, error } = await helper.searchBankTransactions(activeInvoice.value.id)
-  searching.value = false
+  contextLoading.value = true
+  const { data, error } = await helper.verificationContext(inv.id)
+  contextLoading.value = false
   if (!error.value) {
     const payload = data.value?.data ?? {}
-    candidates.value = claimableTransactions(payload.results)
     pop.value = payload.pop ?? pop.value
     wallet.value = payload.wallet ?? []
   } else {
-    candidates.value = []
+    const message = error.value?.data?.message || error.value?.message || 'Verification details could not be loaded.'
+    toast.error({ title: 'Unable to load details', message, position: 'topRight', layout: 2 })
   }
 }
+const closeVerify = () => document.getElementById('pop_verify_modal').close()
 
 const runManualSearch = async () => {
   if (!activeInvoice.value) return
   const q = manualQuery.value.trim()
   if (q.length < 3) return
-  searchMode.value = 'manual'
+  hasSearched.value = true
   selectedBtId.value = null
   claimFeedback.value = null
   searching.value = true
@@ -911,6 +857,8 @@ const runManualSearch = async () => {
     candidates.value = claimableTransactions(data.value?.data?.results)
   } else {
     candidates.value = []
+    const message = error.value?.data?.message || error.value?.message || 'Bank transactions could not be searched.'
+    toast.error({ title: 'Search failed', message, position: 'topRight', layout: 2 })
   }
 }
 
@@ -933,10 +881,8 @@ const confirmClaimAndSettle = async () => {
   busy.value = false
   if (error.value) {
     const message = error.value?.data?.message || error.value?.message || 'The bank transaction could not be claimed.'
-    const failedSearchMode = searchMode.value
     toast.error({ title: 'Claim failed', message, position: 'topRight', layout: 2 })
-    if (failedSearchMode === 'manual') await runManualSearch()
-    else await runSearch()
+    if (manualQuery.value.trim().length >= 3) await runManualSearch()
     claimFeedback.value = { type: 'error', message }
     return
   }
