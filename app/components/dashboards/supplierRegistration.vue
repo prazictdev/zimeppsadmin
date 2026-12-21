@@ -54,14 +54,15 @@
       </div>
 
       <article class="overflow-hidden border border-base-300 bg-base-100">
-        <div class="flex flex-col gap-2 border-b border-base-300 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-sm font-bold">Supplier-category register</h2><p class="text-[11px] text-base-content/50">Actual supplier categories such as SS002, with company and workflow counts.</p></div><span class="text-xs text-base-content/50">{{ integer(categories.length) }} active categories</span></div>
+        <div class="flex flex-col gap-2 border-b border-base-300 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-sm font-bold">Supplier-category register</h2><p class="text-[11px] text-base-content/50">Actual supplier categories such as SS002, with registration workflow counts.</p></div><span class="text-xs text-base-content/50">{{ integer(categories.length) }} active categories</span></div>
         <div class="overflow-x-auto">
           <table class="table table-xs min-w-[880px]">
-            <thead><tr><th>Code</th><th>Supplier category</th><th class="text-right">Companies</th><th class="text-right">Registrations</th><th class="text-right">Pending payment</th><th class="text-right">Pending approval</th><th class="text-right">Approved</th><th class="text-right">Rejected</th></tr></thead>
+            <thead><tr><th>Code</th><th>Supplier category</th><th class="text-right">Registrations</th><th class="text-right">Pending payment</th><th class="text-right">Pending approval</th><th class="text-right">Approved</th><th class="text-right">Rejected</th></tr></thead>
             <tbody>
-              <tr v-for="category in categories.slice(0, 20)" :key="category.id"><td><span class="rounded bg-[#17211C] px-2 py-1 font-mono text-[10px] font-semibold text-white">{{ category.code || '—' }}</span></td><td class="max-w-xs truncate font-medium">{{ category.name }}</td><td class="text-right tabular-nums">{{ category.company_count == null ? '—' : integer(category.company_count) }}</td><td class="text-right font-semibold tabular-nums">{{ integer(category.total) }}</td><td class="text-right tabular-nums text-warning">{{ integer(category.pending_payment) }}</td><td class="text-right tabular-nums text-info">{{ integer(category.pending_approval) }}</td><td class="text-right tabular-nums text-success">{{ integer(category.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(category.rejected) }}</td></tr>
-              <tr v-if="!categories.length"><td colspan="8" class="py-10 text-center text-sm text-base-content/45">No supplier-category registrations found.</td></tr>
+              <tr v-for="category in categories" :key="category.id"><td><span class="rounded bg-[#17211C] px-2 py-1 font-mono text-[10px] font-semibold text-white">{{ category.code || '—' }}</span></td><td class="max-w-xs truncate font-medium">{{ category.name }}</td><td class="text-right font-semibold tabular-nums">{{ integer(category.total) }}</td><td class="text-right tabular-nums text-warning">{{ integer(category.pending_payment) }}</td><td class="text-right tabular-nums text-info">{{ integer(category.pending_approval) }}</td><td class="text-right tabular-nums text-success">{{ integer(category.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(category.rejected) }}</td></tr>
+              <tr v-if="!categories.length"><td colspan="7" class="py-10 text-center text-sm text-base-content/45">No supplier-category registrations found.</td></tr>
             </tbody>
+            <tfoot v-if="categories.length"><tr class="border-t-2 border-base-300 bg-base-200/70 font-bold"><td colspan="2">Totals</td><td class="text-right tabular-nums">{{ integer(categoryStageTotals.registrations) }}</td><td class="text-right tabular-nums text-warning">{{ integer(categoryStageTotals.pendingPayment) }}</td><td class="text-right tabular-nums text-info">{{ integer(categoryStageTotals.pendingApproval) }}</td><td class="text-right tabular-nums text-success">{{ integer(categoryStageTotals.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(categoryStageTotals.rejected) }}</td></tr></tfoot>
           </table>
         </div>
       </article>
@@ -92,6 +93,13 @@ const countries = computed(() => analytics.value.companies_by_country ?? analyti
 const specialInterestGroups = computed(() => analytics.value.companies_by_special_interest_group ?? [])
 const newBidders = computed(() => analytics.value.new_bidder_companies ?? { total: 0, shown: 0, companies: [] })
 const registrationTotal = computed(() => categories.value.reduce((sum, category) => sum + Number(category.total || 0), 0))
+const categoryStageTotals = computed(() => categories.value.reduce((totals, category) => ({
+  registrations: totals.registrations + Number(category.total || 0),
+  pendingPayment: totals.pendingPayment + Number(category.pending_payment || 0),
+  pendingApproval: totals.pendingApproval + Number(category.pending_approval || 0),
+  approved: totals.approved + Number(category.approved || 0),
+  rejected: totals.rejected + Number(category.rejected || 0),
+}), { registrations: 0, pendingPayment: 0, pendingApproval: 0, approved: 0, rejected: 0 }))
 const registeredCompanies = computed(() => countries.value.reduce((sum, country) => sum + Number(country.company_count || 0), 0))
 const windowLabel = computed(() => ({ today: 'Today', '1h': 'Last 1 hour', '3h': 'Last 3 hours', '7d': 'Last 7 days' }[props.companyWindow] || 'Today'))
 const updatedAtLabel = computed(() => analytics.value.generated_at ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(analytics.value.generated_at)) : 'not yet')
