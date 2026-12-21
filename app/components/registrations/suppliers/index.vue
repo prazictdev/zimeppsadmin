@@ -75,7 +75,7 @@ const search = ref('')
 const clock = ref(Date.now())
 const sortColumn = ref('status_age_seconds')
 const sortDirection = ref('desc')
-const yearOptions = Array.from({ length: 6 }, (_, index) => currentYear - index)
+const yearOptions = Array.from({ length: 7 }, (_, index) => currentYear + 1 - index)
 const currentPage = computed(() => store.pagination?.current_page ?? 1)
 let clockTimer = null
 
