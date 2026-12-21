@@ -59,7 +59,7 @@
           <table class="table table-xs min-w-[880px]">
             <thead><tr><th>Code</th><th>Supplier category</th><th class="text-right">Companies</th><th class="text-right">Registrations</th><th class="text-right">Pending payment</th><th class="text-right">Pending approval</th><th class="text-right">Approved</th><th class="text-right">Rejected</th></tr></thead>
             <tbody>
-              <tr v-for="category in categories.slice(0, 20)" :key="category.id"><td><span class="rounded bg-[#17211C] px-2 py-1 font-mono text-[10px] font-semibold text-white">{{ category.code || '—' }}</span></td><td class="max-w-xs truncate font-medium">{{ category.name }}</td><td class="text-right tabular-nums">{{ integer(category.company_count) }}</td><td class="text-right font-semibold tabular-nums">{{ integer(category.total) }}</td><td class="text-right tabular-nums text-warning">{{ integer(category.pending_payment) }}</td><td class="text-right tabular-nums text-info">{{ integer(category.pending_approval) }}</td><td class="text-right tabular-nums text-success">{{ integer(category.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(category.rejected) }}</td></tr>
+              <tr v-for="category in categories.slice(0, 20)" :key="category.id"><td><span class="rounded bg-[#17211C] px-2 py-1 font-mono text-[10px] font-semibold text-white">{{ category.code || '—' }}</span></td><td class="max-w-xs truncate font-medium">{{ category.name }}</td><td class="text-right tabular-nums">{{ category.company_count == null ? '—' : integer(category.company_count) }}</td><td class="text-right font-semibold tabular-nums">{{ integer(category.total) }}</td><td class="text-right tabular-nums text-warning">{{ integer(category.pending_payment) }}</td><td class="text-right tabular-nums text-info">{{ integer(category.pending_approval) }}</td><td class="text-right tabular-nums text-success">{{ integer(category.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(category.rejected) }}</td></tr>
               <tr v-if="!categories.length"><td colspan="8" class="py-10 text-center text-sm text-base-content/45">No supplier-category registrations found.</td></tr>
             </tbody>
           </table>
@@ -75,8 +75,8 @@ import { ArcElement, BarElement, CategoryScale, Chart as ChartJS, Legend, Linear
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip)
 
-const props = defineProps({ selectedYear: { type: Number, required: true }, companyWindow: { type: String, default: 'today' }, refreshKey: { type: Number, default: 0 } })
-const emit = defineEmits(['loading-change'])
+const props = defineProps({ selectedSessionYear: { type: Number, default: null }, companyWindow: { type: String, default: 'today' }, refreshKey: { type: Number, default: 0 } })
+const emit = defineEmits(['loading-change', 'sessions-change'])
 const registrationHelper = useRegistrationHelper()
 const loading = ref(false)
 const hasLoaded = ref(false)
@@ -88,7 +88,7 @@ let refreshTimer
 const colors = { green: '#126B45', blue: '#247BA0', amber: '#D89414', red: '#C7444E', purple: '#7656A8', teal: '#4E8D7C' }
 const pipeline = computed(() => analytics.value.registration_pipeline ?? {})
 const categories = computed(() => analytics.value.registrations_by_category_status ?? [])
-const countries = computed(() => analytics.value.companies_by_country ?? [])
+const countries = computed(() => analytics.value.companies_by_country ?? analytics.value.registrations_by_country ?? [])
 const specialInterestGroups = computed(() => analytics.value.companies_by_special_interest_group ?? [])
 const newBidders = computed(() => analytics.value.new_bidder_companies ?? { total: 0, shown: 0, companies: [] })
 const registrationTotal = computed(() => categories.value.reduce((sum, category) => sum + Number(category.total || 0), 0))
@@ -99,7 +99,7 @@ const updatedAtLabel = computed(() => analytics.value.generated_at ? new Intl.Da
 const integer = value => Number(value || 0).toLocaleString()
 const summaryCards = computed(() => [
   { label: 'New bidder companies', value: newBidders.value.total, note: windowLabel.value, icon: 'lucide:building-2', accent: 'bg-[#126B45]', tone: 'text-[#126B45]' },
-  { label: 'Registered companies', value: registeredCompanies.value, note: `Distinct bidders in ${props.selectedYear}`, icon: 'lucide:landmark', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
+  { label: 'Registered companies', value: registeredCompanies.value, note: `Distinct bidders in ${analytics.value.year ?? 'this session'}`, icon: 'lucide:landmark', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
   { label: 'Supplier categories', value: categories.value.length, note: 'SS category codes in use', icon: 'lucide:tags', accent: 'bg-[#7656A8]', tone: 'text-[#7656A8]' },
   { label: 'Pending payment', value: pipeline.value.pending_payment, note: 'Awaiting settlement', icon: 'lucide:wallet-cards', accent: 'bg-[#D89414]', tone: 'text-[#D89414]' },
   { label: 'Pending approval', value: pipeline.value.pending_approval, note: 'Paid, awaiting decision', icon: 'lucide:scan-search', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
@@ -133,9 +133,13 @@ const load = async () => {
   loading.value = true
   loadError.value = false
   emit('loading-change', true)
-  const response = await registrationHelper.getRegistrationAnalytics(props.selectedYear, props.companyWindow)
+  const response = await registrationHelper.getRegistrationAnalytics(props.selectedSessionYear, props.companyWindow)
   if (response.ok) {
     analytics.value = response.data?.data ?? {}
+    emit('sessions-change', {
+      sessions: analytics.value.registration_sessions ?? [],
+      selectedYear: analytics.value.selected_registration_session_year ?? null,
+    })
     hasLoaded.value = true
     secondsToRefresh.value = 30
   } else {
@@ -145,7 +149,7 @@ const load = async () => {
   emit('loading-change', false)
 }
 
-watch(() => [props.selectedYear, props.companyWindow, props.refreshKey], load, { immediate: true })
+watch(() => [props.selectedSessionYear, props.companyWindow, props.refreshKey], load, { immediate: true })
 onMounted(() => {
   refreshTimer = window.setInterval(() => {
     if (document.visibilityState !== 'visible') return

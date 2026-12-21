@@ -14,24 +14,28 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2 sm:flex sm:items-end">
-          <label class="form-control"><span class="mb-1 text-[11px] font-medium text-base-content/55">Reporting year</span><select v-model.number="selectedYear" class="select select-bordered select-sm w-full sm:w-28"><option v-for="year in years" :key="year" :value="year">{{ year }}</option></select></label>
+          <label class="form-control"><span class="mb-1 text-[11px] font-medium text-base-content/55">Registration session</span><select v-model.number="selectedSessionYear" class="select select-bordered select-sm w-full sm:w-44" :disabled="!registrationSessions.length"><option v-if="!registrationSessions.length" :value="null">Loading sessions…</option><option v-for="session in registrationSessions" :key="session.id" :value="session.year">{{ session.year }} · {{ sessionLabel(session.window_status) }}</option></select></label>
           <label class="form-control"><span class="mb-1 text-[11px] font-medium text-base-content/55">New bidders</span><select v-model="companyWindow" class="select select-bordered select-sm w-full sm:w-36"><option value="today">Today</option><option value="1h">Last 1 hour</option><option value="3h">Last 3 hours</option><option value="7d">Last 7 days</option></select></label>
           <button type="button" class="btn btn-sm col-span-2 sm:col-auto" :disabled="loading" @click="refreshKey += 1"><span v-if="loading" class="loading loading-spinner loading-xs"></span><Icon v-else name="lucide:refresh-cw" class="h-4 w-4" />Refresh</button>
         </div>
       </div>
     </header>
 
-    <DashboardsSupplierRegistration :selected-year="selectedYear" :company-window="companyWindow" :refresh-key="refreshKey" @loading-change="loading = $event" />
+    <DashboardsSupplierRegistration :selected-session-year="selectedSessionYear" :company-window="companyWindow" :refresh-key="refreshKey" @loading-change="loading = $event" @sessions-change="setSessions" />
   </div>
 </template>
 
 <script setup>
 definePageMeta({ layout: 'default' })
 useHead({ title: 'Supplier Registration Live Dashboard' })
-const currentYear = new Date().getFullYear()
-const selectedYear = ref(currentYear)
-const years = Array.from({ length: 7 }, (_, index) => currentYear + 1 - index)
+const registrationSessions = ref([])
+const selectedSessionYear = ref(null)
 const companyWindow = ref('today')
 const refreshKey = ref(0)
 const loading = ref(false)
+const sessionLabel = status => ({ OPEN: 'Open', SCHEDULED: 'Scheduled', CLOSED: 'Closed', INACTIVE: 'Inactive' })[status] ?? status
+const setSessions = ({ sessions, selectedYear }) => {
+  registrationSessions.value = sessions
+  if (!selectedSessionYear.value || !sessions.some(session => session.year === selectedSessionYear.value)) selectedSessionYear.value = selectedYear ?? sessions[0]?.year ?? null
+}
 </script>

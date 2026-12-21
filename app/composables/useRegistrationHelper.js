@@ -40,9 +40,10 @@ export const useRegistrationHelper = () => {
     }
   }
 
-  const getRegistrationAnalytics = async (year, companyWindow = 'today') => {
+  const getRegistrationAnalytics = async (registrationSessionYear, companyWindow = 'today') => {
     try {
-      const query = new URLSearchParams({ year: String(year), company_window: companyWindow })
+      const query = new URLSearchParams({ company_window: companyWindow })
+      if (registrationSessionYear) query.append('year', String(registrationSessionYear))
       const data = await client(`/api/v1/registrations/analytics?${query.toString()}`, { method: 'GET' })
       return { ok: true, data, error: null }
     } catch (err) {
