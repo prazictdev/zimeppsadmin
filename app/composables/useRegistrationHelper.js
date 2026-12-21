@@ -40,9 +40,10 @@ export const useRegistrationHelper = () => {
     }
   }
 
-  const getRegistrationAnalytics = async (year) => {
+  const getRegistrationAnalytics = async (year, companyWindow = 'today') => {
     try {
-      const data = await client(`/api/v1/registrations/analytics?year=${encodeURIComponent(year)}`, { method: 'GET' })
+      const query = new URLSearchParams({ year: String(year), company_window: companyWindow })
+      const data = await client(`/api/v1/registrations/analytics?${query.toString()}`, { method: 'GET' })
       return { ok: true, data, error: null }
     } catch (err) {
       return { ok: false, data: null, error: extractError(err, 'Failed to fetch registration analytics.') }
