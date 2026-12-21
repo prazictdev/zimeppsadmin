@@ -55,7 +55,17 @@
                 <span v-if="user.companies?.[0]" class="badge badge-ghost badge-sm" :title="user.companies[0].regnumber">
                   {{ user.companies[0].name }}
                 </span>
-                <span v-else class="text-sm text-base-content/40">No company</span>
+                <div v-else class="space-y-1">
+                  <span class="text-sm text-base-content/40">No company</span>
+                  <span
+                    v-if="cleanupBadge(user)"
+                    :class="['badge badge-sm w-fit', cleanupBadge(user).className]"
+                    :title="cleanupBadge(user).title"
+                  >
+                    <Icon name="lucide:timer" class="h-3 w-3" />
+                    {{ cleanupBadge(user).label }}
+                  </span>
+                </div>
               </td>
               <td class="min-w-48">
                 <div v-if="user.roles?.length" class="flex flex-wrap gap-1.5">
@@ -247,6 +257,43 @@ const fullName = user => [user?.name, user?.middlename, user?.lastname].filter(B
 const initials = user => `${user?.name?.[0] ?? ''}${user?.lastname?.[0] ?? ''}`.toUpperCase() || 'U';
 const isCurrentUser = user => Number(user?.id) === Number(currentUserId.value);
 const isTemporarilyLocked = user => Boolean(user?.locked_until && new Date(user.locked_until).getTime() > Date.now());
+const relativeDeadline = (value) => {
+  const deadline = new Date(value);
+  if (Number.isNaN(deadline.getTime())) return 'soon';
+
+  const minutes = Math.ceil((deadline.getTime() - Date.now()) / 60000);
+  if (minutes <= 0) return 'pending';
+  if (minutes < 60) return `in ${minutes}m`;
+
+  const hours = Math.ceil(minutes / 60);
+  return hours < 24 ? `in ${hours}h` : `in ${Math.ceil(hours / 24)}d`;
+};
+const formatCleanupDeadline = value => new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+}).format(new Date(value));
+const cleanupBadge = (user) => {
+  const lifecycle = user?.unlinked_account_cleanup;
+  if (!lifecycle || lifecycle.status === 'linked') return null;
+
+  if (lifecycle.status === 'warning_sent') {
+    return {
+      label: `Deletes ${relativeDeadline(lifecycle.deletion_due_at)}`,
+      title: lifecycle.deletion_due_at
+        ? `Account deletion scheduled for ${formatCleanupDeadline(lifecycle.deletion_due_at)}`
+        : 'Account deletion is pending',
+      className: 'badge-error badge-soft',
+    };
+  }
+
+  return {
+    label: `Warning ${relativeDeadline(lifecycle.warning_due_at)}`,
+    title: lifecycle.warning_due_at
+      ? `Warning scheduled for ${formatCleanupDeadline(lifecycle.warning_due_at)}`
+      : 'Account warning is pending',
+    className: 'badge-warning badge-soft',
+  };
+};
 const formatLockExpiry = value => new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',

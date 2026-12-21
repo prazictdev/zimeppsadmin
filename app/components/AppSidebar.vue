@@ -57,6 +57,17 @@
           </details>
         </li>
 
+        <li v-if="can('can.access.financesettings')" class="mt-1">
+          <NuxtLink
+            to="/financesettings"
+            :class="['gap-2 rounded-md font-medium', route.path.startsWith('/financesettings') ? 'bg-primary text-primary-content' : '']"
+            @click="$emit('close')"
+          >
+            <Icon name="lucide:landmark" class="h-4 w-4 shrink-0" />
+            <span>Finance settings</span>
+          </NuxtLink>
+        </li>
+
         <li v-for="module in visibleModules" :key="module.uuid" class="mt-1">
           <details :open="module.submodules.some(submodule => route.path.startsWith(submodule.url))">
             <summary class="gap-2 rounded-lg font-medium">
