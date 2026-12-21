@@ -1,40 +1,70 @@
 <template>
-  <section class="space-y-4">
-    <div v-if="loadError" role="alert" class="alert alert-warning border-warning/30 bg-warning/10 text-sm"><Icon name="lucide:triangle-alert" class="h-4 w-4" /><span>The supplier dashboard could not be loaded. Check the API connection and try again.</span></div>
-    <div v-if="loading && !hasLoaded" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"><div v-for="index in 5" :key="index" class="skeleton h-28 rounded-xl"></div></div>
+  <section class="space-y-3">
+    <div v-if="loadError" role="alert" class="alert alert-warning py-2 text-sm"><Icon name="lucide:triangle-alert" class="h-4 w-4" /><span>Live registration data could not be refreshed. The last successful snapshot remains visible.</span></div>
+    <div v-if="loading && !hasLoaded" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-6"><div v-for="index in 6" :key="index" class="skeleton h-24 rounded-lg"></div></div>
+
     <template v-else>
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <div v-for="card in summaryCards" :key="card.label" class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm">
-          <div class="flex items-start justify-between gap-3"><div><p class="text-3xl font-bold tabular-nums">{{ integer(card.value) }}</p><p class="mt-1 text-xs text-base-content/55">{{ card.label }}</p></div><span :class="['grid h-9 w-9 place-items-center rounded-lg', card.surface, card.tone]"><Icon :name="card.icon" class="h-4 w-4" /></span></div>
-          <p class="mt-3 border-t border-base-200 pt-2 text-[11px] text-base-content/45">{{ card.note }}</p>
-        </div>
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-base-content/50">
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-success"></span>Updated {{ updatedAtLabel }}</span>
+        <span>Auto-refresh in {{ secondsToRefresh }}s</span>
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-12">
-        <ChartCard title="Registration pipeline" subtitle="Payment and approval position for the selected year" class="xl:col-span-4"><div class="h-72"><Doughnut :data="pipelineChart" :options="doughnutOptions" /></div></ChartCard>
-        <ChartCard title="Registrations by category and status" subtitle="Highest-volume supplier categories" class="xl:col-span-8"><div class="h-72"><Bar :data="categoryStatusChart" :options="stackedCategoryOptions" /></div></ChartCard>
-        <ChartCard title="Registration countries" subtitle="Registration volume by supplier country" class="xl:col-span-5"><div class="h-80"><Doughnut :data="countryChart" :options="doughnutOptions" /></div></ChartCard>
-        <ChartCard title="Companies by category count" subtitle="How broadly bidder companies registered" class="xl:col-span-7"><div class="h-80"><Bar :data="categoryDistributionChart" :options="verticalBarOptions" /></div></ChartCard>
-        <ChartCard title="Special-interest groups" subtitle="One company may appear in more than one declared group" class="xl:col-span-5"><div v-if="specialInterestGroups.length" class="h-80"><Doughnut :data="specialInterestChart" :options="doughnutOptions" /></div><div v-else class="grid h-80 place-items-center text-sm text-base-content/45">No special-interest declarations recorded.</div></ChartCard>
-        <ChartCard title="Companies with the most categories" subtitle="Top bidder companies for the selected registration year" class="xl:col-span-7"><div class="h-80"><Bar :data="topCompaniesChart" :options="horizontalBarOptions" /></div></ChartCard>
+      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <article v-for="card in summaryCards" :key="card.label" class="relative overflow-hidden border border-base-300 bg-base-100 px-4 py-3">
+          <span :class="['absolute inset-y-0 left-0 w-1', card.accent]"></span>
+          <div class="flex items-start justify-between gap-2">
+            <div><p class="text-2xl font-bold leading-none tabular-nums text-[#17211C]">{{ integer(card.value) }}</p><p class="mt-2 text-xs font-medium text-base-content/65">{{ card.label }}</p></div>
+            <Icon :name="card.icon" :class="['h-4 w-4', card.tone]" />
+          </div>
+          <p class="mt-2 truncate text-[10px] text-base-content/40">{{ card.note }}</p>
+        </article>
       </div>
 
-      <section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm">
-        <div class="flex flex-col gap-2 border-b border-base-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div><h2 class="font-semibold">New bidder companies</h2><p class="text-xs text-base-content/50">Companies assigned a bidder account type during {{ windowLabel.toLowerCase() }}.</p></div>
-          <div class="flex items-center gap-2"><span class="badge badge-primary badge-outline">{{ integer(newBidders.total) }} found</span><NuxtLink to="/companies" class="btn btn-ghost btn-xs">Open companies <Icon name="lucide:arrow-up-right" class="h-3 w-3" /></NuxtLink></div>
-        </div>
+      <div class="grid gap-3 xl:grid-cols-12">
+        <article class="border border-base-300 bg-base-100 xl:col-span-4">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:workflow" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Registration pipeline</h2><p class="text-[10px] text-base-content/45">Current position of every category registration</p></div></div>
+          <div class="grid min-h-64 grid-cols-[minmax(0,1fr)_125px] items-center gap-2 p-4">
+            <div class="space-y-3"><div v-for="item in pipelineItems" :key="item.label" class="flex items-center justify-between gap-3 text-xs"><span class="flex items-center gap-2 text-base-content/65"><span :style="{ backgroundColor: item.color }" class="h-2 w-2 rounded-full"></span>{{ item.label }}</span><strong class="tabular-nums">{{ integer(item.value) }}</strong></div></div>
+            <div class="h-32"><Doughnut :data="pipelineChart" :options="compactDoughnutOptions" /></div>
+          </div>
+        </article>
+
+        <article class="border border-base-300 bg-base-100 xl:col-span-8">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:tags" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Supplier categories</h2><p class="text-[10px] text-base-content/45">Top SS category codes, split by registration status</p></div></div>
+          <div v-if="topCategories.length" class="h-64 p-3"><Bar :data="categoryStatusChart" :options="stackedCategoryOptions" /></div>
+          <div v-else class="grid h-64 place-items-center text-xs text-base-content/45">No supplier-category registrations for this year.</div>
+        </article>
+
+        <article class="border border-base-300 bg-base-100 xl:col-span-5">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:map" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Companies by country</h2><p class="text-[10px] text-base-content/45">Distinct bidder companies with a registration this year</p></div></div>
+          <div v-if="countries.length" class="space-y-3 p-4"><div v-for="country in countries.slice(0, 8)" :key="country.country" class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1"><span class="truncate text-xs font-medium">{{ country.country }}</span><strong class="text-xs tabular-nums">{{ integer(country.company_count) }}</strong><div class="col-span-2 h-1.5 overflow-hidden rounded-full bg-base-200"><div class="h-full rounded-full bg-[#247BA0]" :style="{ width: `${countryWidth(country.company_count)}%` }"></div></div></div></div>
+          <div v-else class="grid h-64 place-items-center text-xs text-base-content/45">No bidder countries recorded for this year.</div>
+        </article>
+
+        <article class="border border-base-300 bg-base-100 xl:col-span-3">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:users-round" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Special-interest groups</h2><p class="text-[10px] text-base-content/45">Declared bidder representation</p></div></div>
+          <div v-if="specialInterestGroups.length" class="h-60 p-3"><Doughnut :data="specialInterestChart" :options="interestDoughnutOptions" /></div>
+          <div v-else class="grid h-60 place-items-center text-xs text-base-content/45">No declarations recorded.</div>
+        </article>
+
+        <article class="border border-base-300 bg-base-100 xl:col-span-4">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:activity" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Recent bidder activity</h2><p class="text-[10px] text-base-content/45">{{ windowLabel }} · newest first</p></div></div>
+          <div class="divide-y divide-base-200"><NuxtLink v-for="company in newBidders.companies?.slice(0, 6)" :key="company.id" :to="`/companies/${company.uuid}`" class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 px-4 py-2.5 hover:bg-base-200/50"><div class="min-w-0"><p class="truncate text-xs font-semibold">{{ company.name }}</p><p class="mt-0.5 truncate text-[10px] text-base-content/45">{{ company.country }} · {{ formatDate(company.created_at) }}</p></div><span class="self-center rounded bg-primary/10 px-2 py-1 text-[10px] font-semibold text-primary">{{ integer(company.category_count) }} {{ Number(company.category_count) === 1 ? 'category' : 'categories' }}</span></NuxtLink><div v-if="!newBidders.companies?.length" class="grid min-h-48 place-items-center px-4 text-center text-xs text-base-content/45">No bidder companies were created in this window.</div></div>
+        </article>
+      </div>
+
+      <article class="overflow-hidden border border-base-300 bg-base-100">
+        <div class="flex flex-col gap-2 border-b border-base-300 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><div><h2 class="text-sm font-bold">Supplier-category register</h2><p class="text-[11px] text-base-content/50">Actual supplier categories such as SS002, with company and workflow counts.</p></div><span class="text-xs text-base-content/50">{{ integer(categories.length) }} active categories</span></div>
         <div class="overflow-x-auto">
-          <table class="table table-sm min-w-[850px]">
-            <thead><tr><th>Company</th><th>Registration number</th><th>Country</th><th class="text-right">Categories</th><th>Created</th><th></th></tr></thead>
+          <table class="table table-xs min-w-[880px]">
+            <thead><tr><th>Code</th><th>Supplier category</th><th class="text-right">Companies</th><th class="text-right">Registrations</th><th class="text-right">Pending payment</th><th class="text-right">Pending approval</th><th class="text-right">Approved</th><th class="text-right">Rejected</th></tr></thead>
             <tbody>
-              <tr v-for="company in newBidders.companies" :key="company.id"><td class="font-semibold">{{ company.name }}</td><td class="font-mono text-xs text-base-content/60">{{ company.registration_number || '—' }}</td><td>{{ company.country }}</td><td class="text-right"><span class="badge badge-ghost badge-sm tabular-nums">{{ integer(company.category_count) }}</span></td><td class="whitespace-nowrap text-xs text-base-content/55">{{ formatDate(company.created_at) }}</td><td class="text-right"><NuxtLink :to="`/companies/${company.uuid}`" class="btn btn-ghost btn-xs">View</NuxtLink></td></tr>
-              <tr v-if="!newBidders.companies?.length"><td colspan="6" class="py-10 text-center text-sm text-base-content/45">No bidder companies were created during this window.</td></tr>
+              <tr v-for="category in categories.slice(0, 20)" :key="category.id"><td><span class="rounded bg-[#17211C] px-2 py-1 font-mono text-[10px] font-semibold text-white">{{ category.code || '—' }}</span></td><td class="max-w-xs truncate font-medium">{{ category.name }}</td><td class="text-right tabular-nums">{{ integer(category.company_count) }}</td><td class="text-right font-semibold tabular-nums">{{ integer(category.total) }}</td><td class="text-right tabular-nums text-warning">{{ integer(category.pending_payment) }}</td><td class="text-right tabular-nums text-info">{{ integer(category.pending_approval) }}</td><td class="text-right tabular-nums text-success">{{ integer(category.approved) }}</td><td class="text-right tabular-nums text-error">{{ integer(category.rejected) }}</td></tr>
+              <tr v-if="!categories.length"><td colspan="8" class="py-10 text-center text-sm text-base-content/45">No supplier-category registrations found.</td></tr>
             </tbody>
           </table>
         </div>
-        <div v-if="newBidders.total > newBidders.shown" class="border-t border-base-200 px-5 py-3 text-xs text-base-content/50">Showing the newest {{ newBidders.shown }} of {{ newBidders.total }} companies.</div>
-      </section>
+      </article>
     </template>
   </section>
 </template>
@@ -42,6 +72,7 @@
 <script setup>
 import { Bar, Doughnut } from 'vue-chartjs'
 import { ArcElement, BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from 'chart.js'
+
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip)
 
 const props = defineProps({ selectedYear: { type: Number, required: true }, companyWindow: { type: String, default: 'today' }, refreshKey: { type: Number, default: 0 } })
@@ -51,50 +82,76 @@ const loading = ref(false)
 const hasLoaded = ref(false)
 const loadError = ref(false)
 const analytics = ref({})
-const palette = ['#176b43', '#2c7da0', '#d99a1b', '#ba3b46', '#7656a8', '#4e8d7c', '#c66b3d', '#5870a6', '#7e9147', '#a85672']
+const secondsToRefresh = ref(30)
+let refreshTimer
+
+const colors = { green: '#126B45', blue: '#247BA0', amber: '#D89414', red: '#C7444E', purple: '#7656A8', teal: '#4E8D7C' }
 const pipeline = computed(() => analytics.value.registration_pipeline ?? {})
 const categories = computed(() => analytics.value.registrations_by_category_status ?? [])
-const countries = computed(() => analytics.value.registrations_by_country ?? [])
-const categoryCounts = computed(() => analytics.value.companies_by_category_count ?? { distribution: [], top_companies: [] })
+const countries = computed(() => analytics.value.companies_by_country ?? [])
 const specialInterestGroups = computed(() => analytics.value.companies_by_special_interest_group ?? [])
 const newBidders = computed(() => analytics.value.new_bidder_companies ?? { total: 0, shown: 0, companies: [] })
-const registrationTotal = computed(() => Object.values(pipeline.value).reduce((sum, value) => sum + Number(value || 0), 0))
+const registrationTotal = computed(() => categories.value.reduce((sum, category) => sum + Number(category.total || 0), 0))
+const registeredCompanies = computed(() => countries.value.reduce((sum, country) => sum + Number(country.company_count || 0), 0))
 const windowLabel = computed(() => ({ today: 'Today', '1h': 'Last 1 hour', '3h': 'Last 3 hours', '7d': 'Last 7 days' }[props.companyWindow] || 'Today'))
-const summaryCards = computed(() => [
-  { label: `New bidders · ${windowLabel.value}`, value: newBidders.value.total, note: 'Bidder companies created in this window', icon: 'lucide:building-2', tone: 'text-primary', surface: 'bg-primary/10' },
-  { label: 'All registrations', value: registrationTotal.value, note: `Registration records for ${props.selectedYear}`, icon: 'lucide:layers-3', tone: 'text-info', surface: 'bg-info/10' },
-  { label: 'Pending payment', value: pipeline.value.pending_payment, note: 'Waiting for invoice settlement', icon: 'lucide:wallet-cards', tone: 'text-warning', surface: 'bg-warning/10' },
-  { label: 'Pending approval', value: pipeline.value.pending_approval, note: 'Paid and awaiting a decision', icon: 'lucide:scan-search', tone: 'text-secondary', surface: 'bg-secondary/10' },
-  { label: 'Approved', value: pipeline.value.approved, note: 'Completed registration approvals', icon: 'lucide:badge-check', tone: 'text-success', surface: 'bg-success/10' },
-])
-const pipelineChart = computed(() => ({ labels: ['Pending payment', 'Pending approval', 'Approved', 'Rejected'], datasets: [{ data: [pipeline.value.pending_payment || 0, pipeline.value.pending_approval || 0, pipeline.value.approved || 0, pipeline.value.rejected || 0], backgroundColor: [palette[2], palette[1], palette[0], palette[3]], borderWidth: 0, hoverOffset: 5 }] }))
-const topCategories = computed(() => categories.value.slice(0, 12))
-const categoryStatusChart = computed(() => ({ labels: topCategories.value.map(row => row.code || row.name), datasets: [
-  { label: 'Pending payment', data: topCategories.value.map(row => row.pending_payment), backgroundColor: palette[2], borderRadius: 3 },
-  { label: 'Pending approval', data: topCategories.value.map(row => row.pending_approval), backgroundColor: palette[1], borderRadius: 3 },
-  { label: 'Approved', data: topCategories.value.map(row => row.approved), backgroundColor: palette[0], borderRadius: 3 },
-  { label: 'Rejected', data: topCategories.value.map(row => row.rejected), backgroundColor: palette[3], borderRadius: 3 },
-] }))
-const topCountries = computed(() => countries.value.slice(0, 9))
-const countryChart = computed(() => ({ labels: topCountries.value.map(row => row.country), datasets: [{ data: topCountries.value.map(row => row.registration_count), backgroundColor: palette, borderWidth: 0 }] }))
-const categoryDistributionChart = computed(() => ({ labels: categoryCounts.value.distribution.map(row => row.label), datasets: [{ label: 'Companies', data: categoryCounts.value.distribution.map(row => row.company_count), backgroundColor: palette[0], borderRadius: 6 }] }))
-const specialInterestChart = computed(() => ({ labels: specialInterestGroups.value.map(row => row.name), datasets: [{ data: specialInterestGroups.value.map(row => row.company_count), backgroundColor: palette, borderWidth: 0 }] }))
-const topCompaniesChart = computed(() => ({ labels: categoryCounts.value.top_companies.map(row => row.name), datasets: [{ label: 'Categories', data: categoryCounts.value.top_companies.map(row => row.category_count), backgroundColor: palette[4], borderRadius: 5 }] }))
-const baseLegend = { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8, padding: 14 } }
-const doughnutOptions = { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: baseLegend } }
-const verticalBarOptions = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(148,163,184,.16)' } } } }
-const horizontalBarOptions = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: { grid: { display: false } } } }
-const stackedCategoryOptions = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: baseLegend }, scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 }, grid: { color: 'rgba(148,163,184,.16)' } }, y: { stacked: true, grid: { display: false } } } }
+const updatedAtLabel = computed(() => analytics.value.generated_at ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(analytics.value.generated_at)) : 'not yet')
+
 const integer = value => Number(value || 0).toLocaleString()
-const formatDate = value => value ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—'
+const summaryCards = computed(() => [
+  { label: 'New bidder companies', value: newBidders.value.total, note: windowLabel.value, icon: 'lucide:building-2', accent: 'bg-[#126B45]', tone: 'text-[#126B45]' },
+  { label: 'Registered companies', value: registeredCompanies.value, note: `Distinct bidders in ${props.selectedYear}`, icon: 'lucide:landmark', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
+  { label: 'Supplier categories', value: categories.value.length, note: 'SS category codes in use', icon: 'lucide:tags', accent: 'bg-[#7656A8]', tone: 'text-[#7656A8]' },
+  { label: 'Pending payment', value: pipeline.value.pending_payment, note: 'Awaiting settlement', icon: 'lucide:wallet-cards', accent: 'bg-[#D89414]', tone: 'text-[#D89414]' },
+  { label: 'Pending approval', value: pipeline.value.pending_approval, note: 'Paid, awaiting decision', icon: 'lucide:scan-search', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
+  { label: 'Approved', value: pipeline.value.approved, note: `${integer(registrationTotal.value)} registrations`, icon: 'lucide:badge-check', accent: 'bg-[#126B45]', tone: 'text-[#126B45]' },
+])
+const pipelineItems = computed(() => [
+  { label: 'Pending payment', value: pipeline.value.pending_payment, color: colors.amber },
+  { label: 'Pending approval', value: pipeline.value.pending_approval, color: colors.blue },
+  { label: 'Approved', value: pipeline.value.approved, color: colors.green },
+  { label: 'Rejected', value: pipeline.value.rejected, color: colors.red },
+])
+const pipelineChart = computed(() => ({ labels: pipelineItems.value.map(item => item.label), datasets: [{ data: pipelineItems.value.map(item => item.value || 0), backgroundColor: pipelineItems.value.map(item => item.color), borderWidth: 0 }] }))
+const topCategories = computed(() => categories.value.slice(0, 10))
+const categoryStatusChart = computed(() => ({ labels: topCategories.value.map(row => row.code || row.name), datasets: [
+  { label: 'Pending payment', data: topCategories.value.map(row => row.pending_payment), backgroundColor: colors.amber, borderRadius: 2 },
+  { label: 'Pending approval', data: topCategories.value.map(row => row.pending_approval), backgroundColor: colors.blue, borderRadius: 2 },
+  { label: 'Approved', data: topCategories.value.map(row => row.approved), backgroundColor: colors.green, borderRadius: 2 },
+  { label: 'Rejected', data: topCategories.value.map(row => row.rejected), backgroundColor: colors.red, borderRadius: 2 },
+] }))
+const specialInterestChart = computed(() => ({ labels: specialInterestGroups.value.map(row => row.name), datasets: [{ data: specialInterestGroups.value.map(row => row.company_count), backgroundColor: [colors.green, colors.blue, colors.amber, colors.purple, colors.teal, colors.red], borderWidth: 0 }] }))
+const legend = { position: 'bottom', labels: { usePointStyle: true, boxWidth: 7, padding: 10, font: { size: 10 } } }
+const compactDoughnutOptions = { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { display: false } } }
+const interestDoughnutOptions = { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend } }
+const stackedCategoryOptions = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend }, scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0, font: { size: 10 } }, grid: { color: 'rgba(148,163,184,.18)' } }, y: { stacked: true, ticks: { font: { size: 10, weight: '600' } }, grid: { display: false } } } }
+const maxCountryCount = computed(() => Math.max(1, ...countries.value.map(country => Number(country.company_count || 0))))
+const countryWidth = value => Math.max(3, (Number(value || 0) / maxCountryCount.value) * 100)
+const formatDate = value => value ? new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value)) : '—'
+
 const load = async () => {
+  if (loading.value) return
   loading.value = true
   loadError.value = false
   emit('loading-change', true)
   const response = await registrationHelper.getRegistrationAnalytics(props.selectedYear, props.companyWindow)
-  if (response.ok) { analytics.value = response.data?.data ?? {}; hasLoaded.value = true } else { loadError.value = true }
+  if (response.ok) {
+    analytics.value = response.data?.data ?? {}
+    hasLoaded.value = true
+    secondsToRefresh.value = 30
+  } else {
+    loadError.value = true
+  }
   loading.value = false
   emit('loading-change', false)
 }
+
 watch(() => [props.selectedYear, props.companyWindow, props.refreshKey], load, { immediate: true })
+onMounted(() => {
+  refreshTimer = window.setInterval(() => {
+    if (document.visibilityState !== 'visible') return
+    secondsToRefresh.value -= 1
+    if (secondsToRefresh.value <= 0) load()
+  }, 1000)
+})
+onBeforeUnmount(() => window.clearInterval(refreshTimer))
 </script>
