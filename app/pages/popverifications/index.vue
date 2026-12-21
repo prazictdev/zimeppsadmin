@@ -1,110 +1,136 @@
 <template>
-  <div class="p-3 lg:p-5">
-    <div class="card card-xs border border-base-200 bg-base-100">
-      <div class="card-body">
-        <div class="breadcrumbs text-sm">
-          <ul>
-            <li><NuxtLink to="/">Home</NuxtLink></li>
-            <li>Invoices</li>
-          </ul>
+  <div class="space-y-3">
+    <header class="border-b border-base-300 bg-base-100 px-4 py-4 sm:px-5">
+      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div class="flex items-start gap-3">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#126B45] text-white">
+            <Icon name="lucide:receipt-text" class="h-5 w-5" />
+          </span>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-xl font-bold tracking-tight">Invoice operations</h1>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2 py-1 text-[11px] font-semibold text-success">
+                <span class="h-1.5 w-1.5 rounded-full bg-success" />
+                Live register
+              </span>
+            </div>
+            <p class="mt-1 text-sm text-base-content/55">Invoice activity, settlement position and receipt work across every invoice type.</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:flex xl:items-end">
+          <label class="form-control col-span-2 sm:col-span-4 xl:w-64">
+            <span class="mb-1 text-[11px] font-medium text-base-content/55">Find invoice</span>
+            <span class="input input-sm input-bordered flex items-center gap-2">
+              <Icon name="lucide:search" class="h-4 w-4 text-base-content/40" />
+              <input v-model="searchInput" type="search" class="min-w-0 grow" placeholder="Number, company or reference" @input="onSearch" />
+            </span>
+          </label>
+          <label class="form-control">
+            <span class="mb-1 text-[11px] font-medium text-base-content/55">Invoice type</span>
+            <select v-model="type" class="select select-sm select-bordered w-full xl:w-44" @change="reload">
+              <option value="">All invoice types</option>
+              <option v-for="invoiceType in invoiceTypes" :key="invoiceType" :value="invoiceType">{{ invoiceTypeLabel(invoiceType) }}</option>
+            </select>
+          </label>
+          <label class="form-control">
+            <span class="mb-1 text-[11px] font-medium text-base-content/55">Status</span>
+            <select v-model="statusFilter" class="select select-sm select-bordered w-full xl:w-36" @change="reload">
+              <option value="">All statuses</option>
+              <option v-for="status in availableFilters.statuses" :key="status" :value="status">{{ statusLabel(status) }}</option>
+            </select>
+          </label>
+          <label class="form-control">
+            <span class="mb-1 text-[11px] font-medium text-base-content/55">Currency</span>
+            <select v-model="currencyFilter" class="select select-sm select-bordered w-full xl:w-28" @change="reload">
+              <option value="">All currencies</option>
+              <option v-for="currency in availableFilters.currencies" :key="currency.id" :value="String(currency.id)">{{ currency.code }}</option>
+            </select>
+          </label>
+          <button class="btn btn-sm mt-auto" :disabled="loading" @click="fetchList(meta.current_page)">
+            <Icon name="lucide:refresh-cw" :class="['h-4 w-4', { 'animate-spin': loading }]" />
+            Refresh
+          </button>
         </div>
       </div>
-    </div>
+    </header>
 
-    <div v-if="!canAccess" role="alert" class="alert alert-error mt-3">
+    <div v-if="!canAccess" role="alert" class="alert alert-error mx-3 lg:mx-4">
       <Icon name="lucide:alert-circle" />
       <span>You do not have permission to access this page.</span>
     </div>
 
-    <div v-else class="mt-3 space-y-3">
-      <section class="overflow-hidden rounded-box border border-base-200 bg-base-100">
-        <div class="flex flex-col gap-4 border-b border-base-200 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-5">
-          <div class="max-w-2xl">
-            <div class="flex items-center gap-2">
-              <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10 text-success">
-                <Icon name="lucide:receipt-text" class="h-5 w-5" />
-              </span>
-              <div>
-                <h1 class="text-xl font-bold tracking-tight">Invoices</h1>
-                <p class="text-xs text-base-content/55">All invoices, payment states and receipt work in one register.</p>
-              </div>
-            </div>
+    <div v-else class="space-y-3 px-3 pb-4 lg:px-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-base-content/50">
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-success" />Updated {{ lastUpdatedLabel }}</span>
+        <span>{{ meta.total }} invoices in the current view</span>
+      </div>
+
+      <section class="flex snap-x gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible lg:grid-cols-3 xl:grid-cols-6">
+        <button
+          v-for="card in summaryCards"
+          :key="card.label"
+          type="button"
+          :aria-pressed="card.active"
+          :class="['relative min-w-52 snap-start overflow-hidden border bg-base-100 px-4 py-3 text-left sm:min-w-0', card.active ? 'border-[#126B45] ring-1 ring-[#126B45]/20' : 'border-base-300']"
+          @click="applySummaryCard(card)"
+        >
+          <span :class="['absolute inset-y-0 left-0 w-1', card.accent]" />
+          <div class="flex items-start justify-between gap-2">
+            <div><p class="text-2xl font-bold leading-none tabular-nums text-[#17211C]">{{ card.value }}</p><p class="mt-2 text-xs font-medium text-base-content/65">{{ card.label }}</p></div>
+            <Icon :name="card.icon" :class="['h-4 w-4', card.tone]" />
           </div>
-          <div class="flex w-full flex-wrap gap-2 lg:w-auto lg:flex-nowrap">
-            <label class="input input-sm input-bordered flex min-w-0 flex-1 items-center gap-2 lg:w-80">
-              <Icon name="lucide:search" class="h-4 w-4 text-base-content/40" />
-              <input v-model="searchInput" type="search" class="grow" placeholder="Invoice, reference or company" @input="onSearch" />
-            </label>
-            <select v-model="type" class="select select-sm select-bordered min-w-36" @change="reload">
-              <option value="">All invoice types</option>
-              <option v-for="invoiceType in invoiceTypes" :key="invoiceType" :value="invoiceType">{{ invoiceTypeLabel(invoiceType) }}</option>
-            </select>
-            <select v-model="statusFilter" class="select select-sm select-bordered min-w-32" @change="reload">
-              <option value="">All statuses</option>
-              <option v-for="status in availableFilters.statuses" :key="status" :value="status">{{ statusLabel(status) }}</option>
-            </select>
-            <select v-model="currencyFilter" class="select select-sm select-bordered w-28" @change="reload">
-              <option value="">All currencies</option>
-              <option v-for="currency in availableFilters.currencies" :key="currency.id" :value="String(currency.id)">{{ currency.code }}</option>
-            </select>
-            <button class="btn btn-sm" :disabled="loading" title="Refresh queue" @click="fetchList(meta.current_page)">
-              <Icon name="lucide:refresh-cw" :class="['h-4 w-4', { 'animate-spin': loading }]" />
-              <span class="hidden sm:inline">Refresh</span>
+          <p class="mt-2 truncate text-[10px] text-base-content/40">{{ card.note }}</p>
+        </button>
+      </section>
+
+      <div class="grid gap-3 xl:grid-cols-12">
+        <section class="border border-base-300 bg-base-100 xl:col-span-4">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3">
+            <Icon name="lucide:layers-3" class="h-4 w-4 text-[#126B45]" />
+            <div><h2 class="text-sm font-bold">Invoice types</h2><p class="text-[10px] text-base-content/45">Volume by source of charge</p></div>
+          </div>
+          <div class="divide-y divide-base-200">
+            <button
+              v-for="stat in statistics.by_type"
+              :key="stat.type"
+              type="button"
+              :class="['grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-2.5 text-left hover:bg-base-200/40', type === stat.type ? 'bg-success/5' : '']"
+              @click="type = stat.type; reload()"
+            >
+              <span class="truncate text-xs font-medium">{{ invoiceTypeLabel(stat.type) }}</span>
+              <strong class="rounded bg-base-200 px-2 py-1 text-xs tabular-nums">{{ stat.count }}</strong>
             </button>
+            <div v-if="!statistics.by_type.length" class="grid min-h-44 place-items-center px-4 text-center text-xs text-base-content/45">No invoice types are available.</div>
           </div>
-        </div>
+        </section>
 
-        <div class="flex snap-x overflow-x-auto border-t border-base-200">
-          <button
-            type="button"
-            :class="['min-w-44 snap-start border-r border-base-200 px-4 py-3 text-left', type === '' ? 'bg-success/5' : '']"
-            @click="type = ''; reload()"
-          >
-            <span class="text-2xl font-bold tabular-nums">{{ statistics.total }}</span>
-            <span class="mt-1 block text-xs font-medium text-base-content/60">All invoices</span>
-          </button>
-          <button
-            v-for="stat in statistics.by_type"
-            :key="stat.type"
-            type="button"
-            :class="['min-w-44 snap-start border-r border-base-200 px-4 py-3 text-left hover:bg-base-200/40', type === stat.type ? 'bg-success/5' : '']"
-            @click="type = stat.type; reload()"
-          >
-            <span class="text-2xl font-bold tabular-nums">{{ stat.count }}</span>
-            <span class="mt-1 block truncate text-xs font-medium text-base-content/60">{{ invoiceTypeLabel(stat.type) }}</span>
-          </button>
-        </div>
-      </section>
-
-      <section v-if="statistics.by_status_currency.length" class="overflow-hidden rounded-box border border-base-200 bg-base-100">
-        <div class="flex items-center justify-between border-b border-base-200 px-4 py-2.5">
-          <div>
-            <h2 class="text-sm font-bold">Status by currency</h2>
-            <p class="text-[11px] text-base-content/50">Invoice count and value in each currency.</p>
+        <section class="overflow-hidden border border-base-300 bg-base-100 xl:col-span-8">
+          <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3">
+            <Icon name="lucide:landmark" class="h-4 w-4 text-[#247BA0]" />
+            <div><h2 class="text-sm font-bold">Settlement position by currency</h2><p class="text-[10px] text-base-content/45">Invoice count and value at each payment stage</p></div>
           </div>
-          <Icon name="lucide:chart-no-axes-combined" class="h-5 w-5 text-success" />
-        </div>
-        <div class="overflow-x-auto">
-          <table class="table table-xs min-w-[650px]">
-            <thead><tr><th>Status</th><th v-for="currency in statisticCurrencies" :key="currency">{{ currency }}</th><th class="text-right">Invoices</th></tr></thead>
-            <tbody>
-              <tr v-for="row in statusCurrencyRows" :key="row.status">
-                <td><span :class="['badge badge-xs', invoiceStatusBadge(row.status)]">{{ statusLabel(row.status) }}</span></td>
-                <td v-for="currency in statisticCurrencies" :key="currency">
-                  <template v-if="row.currencies[currency]">
-                    <span class="font-semibold tabular-nums">{{ row.currencies[currency].count }}</span>
-                    <span class="ml-1 text-[10px] text-base-content/45">{{ currency }} {{ formatAmount(row.currencies[currency].total) }}</span>
-                  </template>
-                  <span v-else class="text-base-content/25">—</span>
-                </td>
-                <td class="text-right font-bold tabular-nums">{{ row.count }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <div v-if="statistics.by_status_currency.length" class="overflow-x-auto">
+            <table class="table table-xs min-w-[650px]">
+              <thead><tr><th>Status</th><th v-for="currency in statisticCurrencies" :key="currency">{{ currency }}</th><th class="text-right">Invoices</th></tr></thead>
+              <tbody>
+                <tr v-for="row in statusCurrencyRows" :key="row.status">
+                  <td><span :class="['badge badge-xs', invoiceStatusBadge(row.status)]">{{ statusLabel(row.status) }}</span></td>
+                  <td v-for="currency in statisticCurrencies" :key="currency">
+                    <template v-if="row.currencies[currency]"><span class="font-semibold tabular-nums">{{ row.currencies[currency].count }}</span><span class="ml-1 text-[10px] text-base-content/45">{{ currency }} {{ formatAmount(row.currencies[currency].total) }}</span></template>
+                    <span v-else class="text-base-content/25">—</span>
+                  </td>
+                  <td class="text-right font-bold tabular-nums">{{ row.count }}</td>
+                </tr>
+              </tbody>
+              <tfoot><tr class="border-t-2 border-base-300 bg-base-200/60 font-bold"><td>Totals</td><td v-for="currency in statisticCurrencies" :key="currency" class="tabular-nums">{{ currencyTotalCount(currency) }} <span class="ml-1 text-[10px] font-normal text-base-content/45">{{ currency }} {{ formatAmount(currencyTotalValue(currency)) }}</span></td><td class="text-right tabular-nums">{{ statistics.total }}</td></tr></tfoot>
+            </table>
+          </div>
+          <div v-else class="grid min-h-44 place-items-center px-4 text-center text-xs text-base-content/45">No settlement data is available for this view.</div>
+        </section>
+      </div>
 
-      <section class="rounded-box border border-base-200 bg-base-100">
+      <section class="border border-base-300 bg-base-100">
         <div class="flex flex-col gap-3 border-b border-base-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
           <div><h2 class="text-sm font-bold">Invoice register</h2><p class="text-[11px] text-base-content/50">Newest invoices first. Pick an awaiting invoice before receipting it.</p></div>
           <div class="flex items-center justify-between gap-3 text-xs text-base-content/55 lg:justify-end">
@@ -550,6 +576,7 @@ const historyInvoice = ref(null)
 const historyEvents = ref([])
 const historyLoading = ref(false)
 const nowTick = ref(Date.now())
+const lastUpdatedAt = ref(null)
 let searchTimer = null
 let clockTimer = null
 
@@ -621,6 +648,39 @@ const statusCurrencyRows = computed(() => {
   }
   return [...rows.values()]
 })
+
+const statusCount = status => statusCurrencyRows.value
+  .find(row => row.status === status)?.count ?? 0
+
+const typeCount = invoiceType => statistics.value.by_type
+  .find(row => row.type === invoiceType)?.count ?? 0
+
+const summaryCards = computed(() => [
+  { label: 'All invoices', value: statistics.value.total, note: 'Across every invoice type', icon: 'lucide:files', accent: 'bg-[#126B45]', tone: 'text-[#126B45]', type: '', status: '', active: !type.value && !statusFilter.value },
+  { label: 'Awaiting receipt', value: statusCount('AWAITING'), note: 'Ready for officer action', icon: 'lucide:scan-search', accent: 'bg-[#D89414]', tone: 'text-[#D89414]', type: '', status: 'AWAITING', active: statusFilter.value === 'AWAITING' },
+  { label: 'Pending payment', value: statusCount('PENDING'), note: 'No settlement recorded', icon: 'lucide:clock-3', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]', type: '', status: 'PENDING', active: statusFilter.value === 'PENDING' },
+  { label: 'Paid invoices', value: statusCount('PAID'), note: 'Fully settled', icon: 'lucide:badge-check', accent: 'bg-[#126B45]', tone: 'text-[#126B45]', type: '', status: 'PAID', active: statusFilter.value === 'PAID' },
+  { label: 'Submission keys', value: typeCount('BID_SUBMISSION_KEY'), note: 'Annual signing licences', icon: 'lucide:key-round', accent: 'bg-[#7656A8]', tone: 'text-[#7656A8]', type: 'BID_SUBMISSION_KEY', status: '', active: type.value === 'BID_SUBMISSION_KEY' },
+  { label: 'Supplier registrations', value: typeCount('REGISTRATION'), note: 'Registration charges', icon: 'lucide:building-2', accent: 'bg-[#4E8D7C]', tone: 'text-[#4E8D7C]', type: 'REGISTRATION', status: '', active: type.value === 'REGISTRATION' },
+])
+
+const lastUpdatedLabel = computed(() => lastUpdatedAt.value
+  ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(lastUpdatedAt.value)
+  : 'not yet')
+
+const currencyTotalCount = currency => statistics.value.by_status_currency
+  .filter(row => row.currency === currency)
+  .reduce((sum, row) => sum + Number(row.count || 0), 0)
+
+const currencyTotalValue = currency => statistics.value.by_status_currency
+  .filter(row => row.currency === currency)
+  .reduce((sum, row) => sum + Number(row.total || 0), 0)
+
+const applySummaryCard = (card) => {
+  type.value = card.type
+  statusFilter.value = card.status
+  reload()
+}
 
 const sortValue = (inv, key) => {
   if (key === 'company') return inv.company?.name || ''
@@ -868,6 +928,7 @@ const fetchList = async (page = 1) => {
       total: invoices.total ?? 0,
       per_page: invoices.per_page ?? meta.value.per_page,
     }
+    lastUpdatedAt.value = new Date()
     openLinkedInvoice()
   }
   loading.value = false
