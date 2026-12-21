@@ -106,7 +106,7 @@
         title="Payment and verification channels"
         description="Verified payment totals split by online settlement and bank verification route."
         icon="lucide:landmark"
-        link="/popverifications"
+        link="/invoices"
         link-label="Open verification queue"
       >
         <div class="grid gap-4 lg:grid-cols-[minmax(19rem,0.42fr)_minmax(0,1fr)]">
@@ -207,7 +207,7 @@ const accountTypes = computed(() => analytics.value.customer_account_types ?? {}
 const overviewCards = computed(() => [
   { label: 'Supplier registrations', value: integer(registrations.value.total), icon: 'lucide:files', action: 'Open registrations', to: '/registrations/suppliers' },
   { label: 'APPs requiring action', value: integer((appQueue.value.unassigned_handler || 0) + (appQueue.value.handler || 0) + (appQueue.value.manager || 0) + (appQueue.value.approver || 0)), icon: 'lucide:clipboard-clock', action: 'Open APP workspace', to: '/admin-plan-dashboard' },
-  { label: 'Verified payments', value: integer((finance.value.online?.transaction_count || 0) + (finance.value.automatic_bank?.transaction_count || 0) + (finance.value.manual_bank?.transaction_count || 0)), icon: 'lucide:badge-dollar-sign', action: 'Open verification', to: '/popverifications' },
+  { label: 'Verified payments', value: integer((finance.value.online?.transaction_count || 0) + (finance.value.automatic_bank?.transaction_count || 0) + (finance.value.manual_bank?.transaction_count || 0)), icon: 'lucide:badge-dollar-sign', action: 'Open invoices', to: '/invoices' },
   { label: 'Registered organisations', value: integer((accountTypes.value.bidders || 0) + (accountTypes.value.procurement_entities || 0)), icon: 'lucide:building-2', action: 'Review accounts', to: '/companies' },
 ])
 

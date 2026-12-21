@@ -1,11 +1,11 @@
 <template>
-  <div class="p-4 lg:p-6">
+  <div class="p-3 lg:p-5">
     <div class="card card-xs border border-base-200 bg-base-100">
       <div class="card-body">
         <div class="breadcrumbs text-sm">
           <ul>
             <li><NuxtLink to="/">Home</NuxtLink></li>
-            <li>POP Verifications</li>
+            <li>Invoices</li>
           </ul>
         </div>
       </div>
@@ -21,20 +21,32 @@
         <div class="flex flex-col gap-4 border-b border-base-200 px-4 py-4 lg:flex-row lg:items-center lg:justify-between lg:px-5">
           <div class="max-w-2xl">
             <div class="flex items-center gap-2">
-              <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-success/10 text-success">
-                <Icon name="lucide:scan-line" class="h-5 w-5" />
+              <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10 text-success">
+                <Icon name="lucide:receipt-text" class="h-5 w-5" />
               </span>
               <div>
-                <h1 class="text-xl font-bold tracking-tight">POP verification queue</h1>
-                <p class="text-xs text-base-content/55">Review submitted payments before the 48-business-hour deadline.</p>
+                <h1 class="text-xl font-bold tracking-tight">Invoices</h1>
+                <p class="text-xs text-base-content/55">All invoices, payment states and receipt work in one register.</p>
               </div>
             </div>
           </div>
-          <div class="flex w-full gap-2 lg:w-auto">
+          <div class="flex w-full flex-wrap gap-2 lg:w-auto lg:flex-nowrap">
             <label class="input input-sm input-bordered flex min-w-0 flex-1 items-center gap-2 lg:w-80">
               <Icon name="lucide:search" class="h-4 w-4 text-base-content/40" />
               <input v-model="searchInput" type="search" class="grow" placeholder="Invoice, reference or company" @input="onSearch" />
             </label>
+            <select v-model="type" class="select select-sm select-bordered min-w-36" @change="reload">
+              <option value="">All invoice types</option>
+              <option v-for="invoiceType in invoiceTypes" :key="invoiceType" :value="invoiceType">{{ invoiceTypeLabel(invoiceType) }}</option>
+            </select>
+            <select v-model="statusFilter" class="select select-sm select-bordered min-w-32" @change="reload">
+              <option value="">All statuses</option>
+              <option v-for="status in availableFilters.statuses" :key="status" :value="status">{{ statusLabel(status) }}</option>
+            </select>
+            <select v-model="currencyFilter" class="select select-sm select-bordered w-28" @change="reload">
+              <option value="">All currencies</option>
+              <option v-for="currency in availableFilters.currencies" :key="currency.id" :value="String(currency.id)">{{ currency.code }}</option>
+            </select>
             <button class="btn btn-sm" :disabled="loading" title="Refresh queue" @click="fetchList(meta.current_page)">
               <Icon name="lucide:refresh-cw" :class="['h-4 w-4', { 'animate-spin': loading }]" />
               <span class="hidden sm:inline">Refresh</span>
@@ -42,40 +54,62 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 divide-x divide-y divide-base-200 lg:grid-cols-4 lg:divide-y-0">
+        <div class="flex snap-x overflow-x-auto border-t border-base-200">
           <button
-            v-for="stat in queueStats"
-            :key="stat.key"
             type="button"
-            :class="['group flex items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-base-200/50', stageFilter === stat.key ? 'bg-base-200/70' : '']"
-            @click="stageFilter = stat.key"
+            :class="['min-w-44 snap-start border-r border-base-200 px-4 py-3 text-left', type === '' ? 'bg-success/5' : '']"
+            @click="type = ''; reload()"
           >
-            <span :class="['h-8 w-1 rounded-full', stat.barClass]" />
-            <span class="min-w-0">
-              <span class="block text-2xl font-bold leading-none tabular-nums">{{ stat.value }}</span>
-              <span class="mt-1 block truncate text-xs font-medium text-base-content/60">{{ stat.label }}</span>
-            </span>
-            <Icon v-if="stageFilter === stat.key" name="lucide:check" class="ml-auto h-4 w-4 text-success" />
+            <span class="text-2xl font-bold tabular-nums">{{ statistics.total }}</span>
+            <span class="mt-1 block text-xs font-medium text-base-content/60">All invoices</span>
           </button>
+          <button
+            v-for="stat in statistics.by_type"
+            :key="stat.type"
+            type="button"
+            :class="['min-w-44 snap-start border-r border-base-200 px-4 py-3 text-left hover:bg-base-200/40', type === stat.type ? 'bg-success/5' : '']"
+            @click="type = stat.type; reload()"
+          >
+            <span class="text-2xl font-bold tabular-nums">{{ stat.count }}</span>
+            <span class="mt-1 block truncate text-xs font-medium text-base-content/60">{{ invoiceTypeLabel(stat.type) }}</span>
+          </button>
+        </div>
+      </section>
+
+      <section v-if="statistics.by_status_currency.length" class="overflow-hidden rounded-box border border-base-200 bg-base-100">
+        <div class="flex items-center justify-between border-b border-base-200 px-4 py-2.5">
+          <div>
+            <h2 class="text-sm font-bold">Status by currency</h2>
+            <p class="text-[11px] text-base-content/50">Invoice count and value in each currency.</p>
+          </div>
+          <Icon name="lucide:chart-no-axes-combined" class="h-5 w-5 text-success" />
+        </div>
+        <div class="overflow-x-auto">
+          <table class="table table-xs min-w-[650px]">
+            <thead><tr><th>Status</th><th v-for="currency in statisticCurrencies" :key="currency">{{ currency }}</th><th class="text-right">Invoices</th></tr></thead>
+            <tbody>
+              <tr v-for="row in statusCurrencyRows" :key="row.status">
+                <td><span :class="['badge badge-xs', invoiceStatusBadge(row.status)]">{{ statusLabel(row.status) }}</span></td>
+                <td v-for="currency in statisticCurrencies" :key="currency">
+                  <template v-if="row.currencies[currency]">
+                    <span class="font-semibold tabular-nums">{{ row.currencies[currency].count }}</span>
+                    <span class="ml-1 text-[10px] text-base-content/45">{{ currency }} {{ formatAmount(row.currencies[currency].total) }}</span>
+                  </template>
+                  <span v-else class="text-base-content/25">—</span>
+                </td>
+                <td class="text-right font-bold tabular-nums">{{ row.count }}</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </section>
 
       <section class="rounded-box border border-base-200 bg-base-100">
         <div class="flex flex-col gap-3 border-b border-base-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div role="tablist" class="tabs tabs-box tabs-sm w-fit bg-base-200">
-            <button role="tab" class="tab gap-1.5" :class="{ 'tab-active': type === 'REGISTRATION' }" @click="setType('REGISTRATION')">
-              <Icon name="lucide:user-check" class="h-4 w-4" /> Registration
-            </button>
-            <button role="tab" class="tab gap-1.5" :class="{ 'tab-active': type === 'PLAN_AUTHORIZATION' }" @click="setType('PLAN_AUTHORIZATION')">
-              <Icon name="lucide:file-check" class="h-4 w-4" /> Plan authorization
-            </button>
-          </div>
+          <div><h2 class="text-sm font-bold">Invoice register</h2><p class="text-[11px] text-base-content/50">Newest invoices first. Pick an awaiting invoice before receipting it.</p></div>
           <div class="flex items-center justify-between gap-3 text-xs text-base-content/55 lg:justify-end">
             <span>{{ sortedItems.length }} shown</span>
-            <button v-if="stageFilter !== 'all'" class="btn btn-ghost btn-xs" @click="stageFilter = 'all'">
-              <Icon name="lucide:x" /> Clear stage filter
-            </button>
-            <span class="hidden sm:inline">Deadline excludes weekends</span>
+            <span class="hidden sm:inline">{{ meta.total }} total</span>
           </div>
         </div>
 
@@ -86,7 +120,7 @@
         <div v-else-if="!sortedItems.length" class="py-16 text-center text-base-content/50">
           <Icon name="lucide:inbox" class="mx-auto mb-2 h-8 w-8" />
           <p class="font-medium">No invoices match this view</p>
-          <p class="mt-1 text-xs">Change the stage filter or search term to see more results.</p>
+          <p class="mt-1 text-xs">Change the invoice filters or search term to see more results.</p>
         </div>
 
         <template v-else>
@@ -94,64 +128,42 @@
             <table class="table table-xs">
               <thead>
                 <tr class="border-base-200 bg-base-200/45 text-base-content/65">
-                  <th><button class="flex items-center gap-1" @click="toggleSort('company')">Company / invoice <Icon :name="sortIcon('company')" /></button></th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('company')">Invoice / company <Icon :name="sortIcon('company')" /></button></th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('type')">Invoice type <Icon :name="sortIcon('type')" /></button></th>
                   <th class="text-right"><button class="ml-auto flex items-center gap-1" @click="toggleSort('amount')">Amount <Icon :name="sortIcon('amount')" /></button></th>
-                  <th><button class="flex items-center gap-1" @click="toggleSort('submitted')">Submitted <Icon :name="sortIcon('submitted')" /></button></th>
-                  <th>Payment details</th>
                   <th><button class="flex items-center gap-1" @click="toggleSort('status')">Status <Icon :name="sortIcon('status')" /></button></th>
-                  <th><button class="flex items-center gap-1" @click="toggleSort('deadline')">Queue age <Icon :name="sortIcon('deadline')" /></button></th>
-                  <th class="text-center"><button class="mx-auto flex items-center gap-1" @click="toggleSort('attempts')">Tries <Icon :name="sortIcon('attempts')" /></button></th>
+                  <th>Payment reference</th>
+                  <th><button class="flex items-center gap-1" @click="toggleSort('submitted')">Issued / activity <Icon :name="sortIcon('submitted')" /></button></th>
+                  <th class="text-right">Receipted</th>
                   <th class="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="inv in sortedItems" :key="inv.id" class="border-base-200 hover:bg-base-200/35">
                   <td class="max-w-64 py-2.5">
-                    <p class="truncate font-semibold" :title="inv.company?.name">{{ inv.company?.name || 'Unknown company' }}</p>
-                    <div class="mt-0.5 flex items-center gap-2 text-[11px] text-base-content/55">
-                      <span class="font-mono">{{ inv.invoice_number }}</span>
-                      <span v-if="type === 'PLAN_AUTHORIZATION'" class="badge badge-ghost badge-xs">{{ inv.annualprocurementplan?.year || 'No year' }}</span>
-                    </div>
+                    <p class="truncate font-mono font-semibold">{{ inv.invoice_number }}</p>
+                    <p class="mt-0.5 truncate text-[11px] text-base-content/55" :title="inv.company?.name">{{ inv.company?.name || 'Unknown company' }}</p>
                   </td>
+                  <td><span class="badge badge-ghost badge-sm whitespace-nowrap">{{ invoiceTypeLabel(inv.type) }}</span></td>
                   <td class="whitespace-nowrap text-right font-mono font-semibold tabular-nums">{{ inv.currency?.code }} {{ formatAmount(inv.total) }}</td>
-                  <td class="whitespace-nowrap text-xs">{{ formatDate(inv.latest_transaction?.created_at) }}</td>
-                  <td class="max-w-56 text-xs">
-                    <p class="truncate font-mono" :title="inv.paymentreference">{{ inv.paymentreference || '—' }}</p>
-                    <p class="mt-0.5 truncate text-base-content/50">{{ inv.latest_transaction?.source_bank || 'Bank not captured' }}</p>
-                  </td>
-                  <td><span :class="['badge badge-xs whitespace-nowrap', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span></td>
-                  <td class="min-w-48">
-                    <div class="flex items-center justify-between gap-2 text-[11px]">
-                      <span class="font-semibold">{{ queueAgeLabel(inv) }}</span>
-                      <span :class="deadlineTextClass(inv)">{{ deadlineLabel(inv) }}</span>
-                    </div>
-                    <progress :class="['progress mt-1 h-1.5 w-full', queueAgeProgressClass(inv)]" :value="Math.min(queueAgeHours(inv), 48)" max="48" />
-                    <p class="mt-0.5 text-[11px] text-base-content/45">{{ queueStageLabel(inv) }}</p>
-                  </td>
-                  <td class="text-center font-mono tabular-nums">{{ inv.latest_transaction?.verification_attempts || 0 }}</td>
+                  <td><span :class="['badge badge-xs whitespace-nowrap', invoiceStatusBadge(inv.status)]">{{ statusLabel(inv.status) }}</span><p v-if="inv.latest_transaction?.status" class="mt-1 text-[10px] text-base-content/45">Payment: {{ matchStatusLabel(inv.latest_transaction.status) }}</p></td>
+                  <td class="max-w-48"><p class="truncate font-mono text-xs">{{ inv.paymentreference || '—' }}</p><p class="truncate text-[10px] text-base-content/45">{{ inv.latest_transaction?.source_bank || 'No proof submitted' }}</p></td>
+                  <td class="whitespace-nowrap text-xs"><p>{{ formatDate(inv.invoice_date || inv.created_at) }}</p><p class="text-[10px] text-base-content/45">{{ inv.latest_transaction ? `Payment ${formatDate(inv.latest_transaction.created_at)}` : 'No payment activity' }}</p></td>
+                  <td class="whitespace-nowrap text-right"><p class="font-mono font-semibold">{{ inv.currency?.code }} {{ formatAmount(inv.total_receipted) }}</p><p class="text-[10px] text-base-content/45">{{ formatAmount(inv.remaining_balance) }} outstanding</p></td>
                   <td>
-                    <button
-                      v-if="!activeClaim(inv)"
-                      class="btn btn-success btn-outline btn-xs whitespace-nowrap"
-                      :disabled="claimBusyId === inv.id"
-                      @click="pickInvoice(inv)"
-                    >
-                      <span v-if="claimBusyId === inv.id" class="loading loading-spinner loading-xs" />
-                      <Icon v-else name="lucide:hand" /> Pick invoice
-                    </button>
-                    <details v-else-if="activeClaim(inv)?.is_mine" class="dropdown dropdown-end block text-left">
+                    <details class="dropdown dropdown-end block text-left">
                       <summary class="btn btn-ghost btn-xs list-none whitespace-nowrap">
                         Actions <Icon name="lucide:chevron-down" class="h-3.5 w-3.5" />
                       </summary>
                       <ul class="menu dropdown-content z-30 mt-1 w-52 rounded-box border border-base-200 bg-base-100 p-1 shadow-lg">
+                        <li><button @click="runMenuAction($event, () => openHistory(inv))"><Icon name="lucide:history" /> View invoice history</button></li>
+                        <li v-if="inv.latest_transaction?.id"><button @click="runMenuAction($event, () => openPop(inv.id))"><Icon name="lucide:file-text" /> View proof of payment</button></li>
+                        <li v-if="isActionable(inv) && !activeClaim(inv)"><button :disabled="claimBusyId === inv.id" @click="runMenuAction($event, () => pickInvoice(inv))"><Icon name="lucide:hand" /> Pick invoice</button></li>
+                        <template v-if="activeClaim(inv)?.is_mine">
+                        <li class="my-1 border-t border-base-200" />
                         <li>
                           <button class="text-success" @click="runMenuAction($event, () => openVerify(inv))">
-                            <Icon name="lucide:badge-check" /> Verify payment
-                          </button>
-                        </li>
-                        <li v-if="inv.latest_transaction?.id">
-                          <button @click="runMenuAction($event, () => openPop(inv.id))">
-                            <Icon name="lucide:file-text" /> View proof of payment
+                            <Icon name="lucide:receipt" /> Receipt invoice
                           </button>
                         </li>
                         <li v-if="inv.latest_transaction?.id">
@@ -173,15 +185,10 @@
                             <Icon name="lucide:circle-x" /> Cancel proof of payment
                           </button>
                         </li>
+                        </template>
+                        <li v-else-if="activeClaim(inv)" class="menu-disabled"><span><Icon name="lucide:lock-keyhole" /> {{ activeClaim(inv)?.owner?.name || 'Another officer' }} is working</span></li>
                       </ul>
                     </details>
-                    <div v-else class="flex items-center justify-end gap-2 text-right text-xs">
-                      <Icon name="lucide:lock-keyhole" class="h-4 w-4 shrink-0 text-warning" />
-                      <span class="max-w-32">
-                        <span class="block truncate font-medium" :title="activeClaim(inv)?.owner?.name">{{ activeClaim(inv)?.owner?.name || 'Another officer' }}</span>
-                        <span class="block text-[10px] text-base-content/45">{{ claimRemainingLabel(inv) }}</span>
-                      </span>
-                    </div>
                   </td>
                 </tr>
               </tbody>
@@ -192,37 +199,29 @@
             <article v-for="inv in sortedItems" :key="inv.id" class="p-4">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <p class="truncate font-semibold">{{ inv.company?.name || 'Unknown company' }}</p>
-                  <p class="font-mono text-xs text-base-content/55">{{ inv.invoice_number }}</p>
+                  <p class="truncate font-mono font-semibold">{{ inv.invoice_number }}</p>
+                  <p class="truncate text-xs text-base-content/55">{{ inv.company?.name || 'Unknown company' }}</p>
                 </div>
                 <p class="shrink-0 font-mono text-sm font-bold">{{ inv.currency?.code }} {{ formatAmount(inv.total) }}</p>
               </div>
+              <div class="mt-2 flex items-center gap-2"><span class="badge badge-ghost badge-xs">{{ invoiceTypeLabel(inv.type) }}</span><span :class="['badge badge-xs', invoiceStatusBadge(inv.status)]">{{ statusLabel(inv.status) }}</span></div>
               <div class="mt-3 grid grid-cols-2 gap-3 text-xs">
                 <div><p class="text-base-content/45">Payment reference</p><p class="truncate font-mono">{{ inv.paymentreference || '—' }}</p></div>
-                <div><p class="text-base-content/45">Source bank</p><p class="truncate">{{ inv.latest_transaction?.source_bank || '—' }}</p></div>
-                <div><p class="text-base-content/45">Submitted</p><p>{{ formatDate(inv.latest_transaction?.created_at) }}</p></div>
-                <div><p class="text-base-content/45">Attempts</p><p>{{ inv.latest_transaction?.verification_attempts || 0 }}</p></div>
+                <div><p class="text-base-content/45">Receipted</p><p>{{ inv.currency?.code }} {{ formatAmount(inv.total_receipted) }}</p></div>
+                <div><p class="text-base-content/45">Issued</p><p>{{ formatDate(inv.invoice_date || inv.created_at) }}</p></div>
+                <div><p class="text-base-content/45">Outstanding</p><p>{{ inv.currency?.code }} {{ formatAmount(inv.remaining_balance) }}</p></div>
               </div>
               <div class="mt-3 flex items-center justify-between gap-2 border-t border-base-200 pt-3">
-                <div>
-                  <span :class="['badge badge-xs', matchStatusBadge(inv.latest_transaction?.status)]">{{ matchStatusLabel(inv.latest_transaction?.status) }}</span>
-                  <p class="mt-1 text-[11px] font-semibold">{{ queueAgeLabel(inv) }}</p>
-                  <p :class="['text-[11px]', deadlineTextClass(inv)]">{{ deadlineLabel(inv) }}</p>
-                </div>
-                <button
-                  v-if="!activeClaim(inv)"
-                  class="btn btn-success btn-outline btn-sm"
-                  :disabled="claimBusyId === inv.id"
-                  @click="pickInvoice(inv)"
-                >
-                  <span v-if="claimBusyId === inv.id" class="loading loading-spinner loading-xs" />
-                  <Icon v-else name="lucide:hand" /> Pick invoice
-                </button>
-                <details v-else-if="activeClaim(inv)?.is_mine" class="dropdown dropdown-end dropdown-top">
+                <span class="text-[11px] text-base-content/50">{{ inv.latest_transaction ? matchStatusLabel(inv.latest_transaction.status) : 'No payment activity' }}</span>
+                <details class="dropdown dropdown-end dropdown-top">
                   <summary class="btn btn-sm list-none">Actions <Icon name="lucide:chevron-down" class="h-4 w-4" /></summary>
                   <ul class="menu dropdown-content z-30 mb-1 w-56 rounded-box border border-base-200 bg-base-100 p-1 shadow-lg">
-                    <li><button class="text-success" @click="runMenuAction($event, () => openVerify(inv))"><Icon name="lucide:badge-check" /> Verify payment</button></li>
+                    <li><button @click="runMenuAction($event, () => openHistory(inv))"><Icon name="lucide:history" /> View invoice history</button></li>
                     <li v-if="inv.latest_transaction?.id"><button @click="runMenuAction($event, () => openPop(inv.id))"><Icon name="lucide:file-text" /> View proof of payment</button></li>
+                    <li v-if="isActionable(inv) && !activeClaim(inv)"><button @click="runMenuAction($event, () => pickInvoice(inv))"><Icon name="lucide:hand" /> Pick invoice</button></li>
+                    <template v-if="activeClaim(inv)?.is_mine">
+                    <li class="my-1 border-t border-base-200" />
+                    <li><button class="text-success" @click="runMenuAction($event, () => openVerify(inv))"><Icon name="lucide:receipt" /> Receipt invoice</button></li>
                     <li v-if="inv.latest_transaction?.id">
                       <PaymenttransactionsLogs
                         menu-item
@@ -234,12 +233,9 @@
                     <li class="my-1 border-t border-base-200" />
                     <li><button @click="runMenuAction($event, () => releaseInvoice(inv))"><Icon name="lucide:log-out" /> Release invoice</button></li>
                     <li><button class="text-error" @click="runMenuAction($event, () => openCancel(inv))"><Icon name="lucide:circle-x" /> Cancel proof of payment</button></li>
+                    </template>
                   </ul>
                 </details>
-                <div v-else class="flex max-w-40 items-center gap-2 text-right text-xs">
-                  <Icon name="lucide:lock-keyhole" class="h-4 w-4 shrink-0 text-warning" />
-                  <span class="min-w-0"><span class="block truncate font-medium">{{ activeClaim(inv)?.owner?.name || 'Another officer' }}</span><span class="text-[10px] text-base-content/45">{{ claimRemainingLabel(inv) }}</span></span>
-                </div>
               </div>
             </article>
           </div>
@@ -258,11 +254,29 @@
       </section>
     </div>
 
+    <dialog id="invoice_history_modal" class="modal">
+      <div class="modal-box max-w-3xl">
+        <div class="flex items-start justify-between border-b border-base-200 pb-3">
+          <div><h3 class="text-lg font-bold">Invoice history</h3><p class="font-mono text-xs text-base-content/50">{{ historyInvoice?.invoice_number }}</p></div>
+          <button class="btn btn-ghost btn-circle btn-sm" @click="closeHistory"><Icon name="lucide:x" /></button>
+        </div>
+        <div v-if="historyLoading" class="flex justify-center py-14"><span class="loading loading-spinner text-success" /></div>
+        <div v-else-if="!historyEvents.length" class="py-14 text-center text-sm text-base-content/50">No history is available for this invoice.</div>
+        <ol v-else class="mt-4 space-y-0">
+          <li v-for="event in historyEvents" :key="event.key" class="grid grid-cols-[28px_1fr] gap-3">
+            <div class="flex flex-col items-center"><span class="mt-1 h-2.5 w-2.5 rounded-full bg-success" /><span class="h-full w-px bg-base-300" /></div>
+            <div class="pb-5"><div class="flex flex-wrap items-start justify-between gap-2"><p class="font-semibold">{{ event.title }}</p><time class="text-[11px] text-base-content/45">{{ formatDate(event.occurred_at) }}</time></div><p class="mt-1 text-sm text-base-content/65">{{ event.description }}</p><p v-if="event.actor" class="mt-1 text-[11px] text-base-content/45">By {{ event.actor }}</p></div>
+          </li>
+        </ol>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>Close</button></form>
+    </dialog>
+
     <!-- Verify modal — search + claim + settle -->
     <dialog id="pop_verify_modal" class="modal">
       <div class="modal-box max-w-6xl">
         <div class="flex items-center justify-between border-b border-base-200 pb-2">
-          <h3 class="text-lg font-bold">Verify invoice via bank transaction</h3>
+          <h3 class="text-lg font-bold">Receipt invoice from bank transaction</h3>
           <button class="btn btn-ghost btn-circle" @click="closeVerify">
             <Icon name="lucide:x" />
           </button>
@@ -441,8 +455,8 @@
             :disabled="busy || !selectedBtId"
             @click="confirmClaimAndSettle"
           >
-            <span v-if="busy">Settling...</span>
-            <span v-else><Icon name="lucide:check" /> Claim &amp; settle</span>
+            <span v-if="busy">Receipting...</span>
+            <span v-else><Icon name="lucide:receipt" /> Receipt invoice</span>
           </button>
         </div>
       </div>
@@ -485,8 +499,8 @@
 </template>
 
 <script setup>
-definePageMeta({ layout: 'default' })
-useHead({ title: 'POP Verifications' })
+definePageMeta({ layout: 'default', alias: ['/invoices'] })
+useHead({ title: 'Invoices' })
 
 const helper = usePopVerificationHelper()
 const toast = useToast()
@@ -495,12 +509,25 @@ const { can } = useCheckPermission()
 const canAccess = computed(() => can('can.verify.payments'))
 const requestedType = String(route.query.type ?? '')
 
+const invoiceTypes = [
+  'REGISTRATION',
+  'UPGRADE',
+  'PLAN_AUTHORIZATION',
+  'CONTRACT',
+  'BID_SUBMISSION_KEY',
+  'BID_SECURITY',
+  'TENDER_ADMIN_FEE',
+]
+
 const items = ref([])
 const meta = ref({ current_page: 1, last_page: 1, total: 0, per_page: 200 })
 const loading = ref(false)
-const type = ref(['REGISTRATION', 'PLAN_AUTHORIZATION'].includes(requestedType) ? requestedType : 'REGISTRATION')
+const type = ref(invoiceTypes.includes(requestedType) ? requestedType : '')
+const statusFilter = ref('')
+const currencyFilter = ref('')
+const statistics = ref({ total: 0, by_type: [], by_status_currency: [] })
+const availableFilters = ref({ statuses: [], currencies: [] })
 const searchInput = ref(String(route.query.invoice ?? ''))
-const stageFilter = ref('all')
 const sortKey = ref('deadline')
 const sortDirection = ref('asc')
 const activeInvoice = ref(null)
@@ -519,6 +546,9 @@ const selectedBtId = ref(null)
 const manualQuery = ref('')
 const claimFeedback = ref(null)
 const linkedInvoiceOpened = ref(null)
+const historyInvoice = ref(null)
+const historyEvents = ref([])
+const historyLoading = ref(false)
 const nowTick = ref(Date.now())
 let searchTimer = null
 let clockTimer = null
@@ -577,42 +607,27 @@ const queueStage = (inv) => {
   return 'pending'
 }
 
-const queueStats = computed(() => [
-  {
-    key: 'all',
-    label: 'All invoices',
-    value: items.value.length,
-    barClass: 'bg-base-content/30',
-  },
-  {
-    key: 'pending',
-    label: 'Pending verification',
-    value: items.value.filter(inv => queueStage(inv) === 'pending').length,
-    barClass: 'bg-info',
-  },
-  {
-    key: 'progress',
-    label: 'Verification in progress',
-    value: items.value.filter(inv => queueStage(inv) === 'progress').length,
-    barClass: 'bg-warning',
-  },
-  {
-    key: 'manual',
-    label: 'Manual verification',
-    value: items.value.filter(inv => queueStage(inv) === 'manual').length,
-    barClass: 'bg-error',
-  },
-])
+const filteredItems = computed(() => items.value)
 
-const filteredItems = computed(() => stageFilter.value === 'all'
-  ? items.value
-  : items.value.filter(inv => queueStage(inv) === stageFilter.value))
+const statisticCurrencies = computed(() => [...new Set(statistics.value.by_status_currency.map(row => row.currency))].sort())
+
+const statusCurrencyRows = computed(() => {
+  const rows = new Map()
+  for (const item of statistics.value.by_status_currency) {
+    if (!rows.has(item.status)) rows.set(item.status, { status: item.status, count: 0, currencies: {} })
+    const row = rows.get(item.status)
+    row.currencies[item.currency] = item
+    row.count += Number(item.count) || 0
+  }
+  return [...rows.values()]
+})
 
 const sortValue = (inv, key) => {
   if (key === 'company') return inv.company?.name || ''
+  if (key === 'type') return invoiceTypeLabel(inv.type)
   if (key === 'amount') return Number(inv.total) || 0
   if (key === 'submitted') return new Date(submittedAt(inv) || 0).getTime()
-  if (key === 'status') return matchStatusLabel(inv.latest_transaction?.status)
+  if (key === 'status') return inv.status || ''
   if (key === 'deadline') return addBusinessHours(submittedAt(inv), 48)?.getTime() || 0
   if (key === 'attempts') return Number(inv.latest_transaction?.verification_attempts) || 0
   return ''
@@ -734,6 +749,32 @@ const matchStatusBadge = (status) => {
   return 'badge-ghost'
 }
 
+const invoiceTypeLabel = (value) => ({
+  REGISTRATION: 'Supplier registration',
+  UPGRADE: 'Supplier upgrade',
+  PLAN_AUTHORIZATION: 'Plan authorization',
+  CONTRACT: 'Contract',
+  BID_SUBMISSION_KEY: 'Submission key',
+  BID_SECURITY: 'Bid security',
+  TENDER_ADMIN_FEE: 'Tender administration',
+}[value || 'REGISTRATION'] || String(value || 'Registration').replaceAll('_', ' ').toLowerCase().replace(/^./, character => character.toUpperCase()))
+
+const statusLabel = value => String(value || 'PENDING')
+  .replaceAll('_', ' ')
+  .toLowerCase()
+  .replace(/^./, character => character.toUpperCase())
+
+const invoiceStatusBadge = (status) => {
+  const value = String(status || '').toUpperCase()
+  if (value === 'PAID') return 'badge-success'
+  if (['AWAITING', 'PARTIALLY_PAID'].includes(value)) return 'badge-warning'
+  if (['CANCELLED', 'REJECTED', 'OVERDUE'].includes(value)) return 'badge-error'
+  if (value === 'PENDING') return 'badge-info'
+  return 'badge-ghost'
+}
+
+const isActionable = inv => String(inv?.status || '').toUpperCase() === 'AWAITING'
+
 const closeActionMenu = (event) => {
   event?.currentTarget?.closest('details')?.removeAttribute('open')
 }
@@ -789,22 +830,43 @@ const openPop = async (invoiceId) => {
   if (url) window.open(url, '_blank', 'noopener')
 }
 
+const openHistory = async (invoice) => {
+  historyInvoice.value = invoice
+  historyEvents.value = []
+  historyLoading.value = true
+  document.getElementById('invoice_history_modal').showModal()
+  const { data, error } = await helper.history(invoice.id)
+  historyLoading.value = false
+  if (error.value) {
+    toast.error({ title: 'History unavailable', message: error.value?.data?.message || 'Invoice history could not be loaded.', position: 'topRight', layout: 2 })
+    return
+  }
+  historyEvents.value = data.value?.data?.events ?? []
+}
+
+const closeHistory = () => document.getElementById('invoice_history_modal').close()
+
 const fetchList = async (page = 1) => {
   loading.value = true
   const { data, error } = await helper.list({
     page,
     per_page: meta.value.per_page,
-    type: type.value,
+    type: type.value || undefined,
+    status: statusFilter.value || undefined,
+    currency_id: currencyFilter.value || undefined,
     search: searchInput.value || undefined,
   })
   if (!error.value) {
     const payload = data.value?.data ?? {}
-    items.value = payload.data ?? []
+    const invoices = payload.invoices ?? {}
+    items.value = invoices.data ?? []
+    statistics.value = payload.statistics ?? { total: 0, by_type: [], by_status_currency: [] }
+    availableFilters.value = payload.filters ?? { statuses: [], currencies: [] }
     meta.value = {
-      current_page: payload.current_page ?? 1,
-      last_page: payload.last_page ?? 1,
-      total: payload.total ?? 0,
-      per_page: payload.per_page ?? meta.value.per_page,
+      current_page: invoices.current_page ?? 1,
+      last_page: invoices.last_page ?? 1,
+      total: invoices.total ?? 0,
+      per_page: invoices.per_page ?? meta.value.per_page,
     }
     openLinkedInvoice()
   }
@@ -813,12 +875,6 @@ const fetchList = async (page = 1) => {
 
 const reload = () => fetchList(1)
 const goTo = (p) => fetchList(p)
-const setType = (t) => {
-  if (type.value === t) return
-  type.value = t
-  stageFilter.value = 'all'
-  reload()
-}
 const onSearch = () => {
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(() => fetchList(1), 300)
@@ -960,7 +1016,7 @@ watch(() => route.query.invoice, async (invoiceNumber) => {
 
   linkedInvoiceOpened.value = null
   const linkedType = String(route.query.type ?? '')
-  if (['REGISTRATION', 'PLAN_AUTHORIZATION'].includes(linkedType)) type.value = linkedType
+  if (invoiceTypes.includes(linkedType)) type.value = linkedType
   searchInput.value = value
   await fetchList(1)
 })

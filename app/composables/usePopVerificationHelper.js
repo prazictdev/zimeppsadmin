@@ -66,6 +66,15 @@ export const usePopVerificationHelper = () => {
     }
   }
 
+  const history = async (invoiceId) => {
+    try {
+      const data = await client(`/api/v1/pop-verifications/${invoiceId}/history`, { method: 'GET' })
+      return { data: ref(data), error: ref(null) }
+    } catch (err) {
+      return { data: ref(null), error: ref(err) }
+    }
+  }
+
   const verificationContext = async (invoiceId) => {
     try {
       const data = await client(`/api/v1/pop-verifications/${invoiceId}/context`, { method: 'GET' })
@@ -97,5 +106,5 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  return { list, claim, release, manualVerify, cancel, popUrl, verificationContext, manualBankSearch, claimAndSettle }
+  return { list, claim, release, manualVerify, cancel, popUrl, history, verificationContext, manualBankSearch, claimAndSettle }
 }
