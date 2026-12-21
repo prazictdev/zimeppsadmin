@@ -26,7 +26,7 @@ defineProps({
 
 const currentYear = new Date().getFullYear()
 const selectedYear = ref(currentYear)
-const years = Array.from({ length: 5 }, (_, index) => currentYear - index)
+const years = Array.from({ length: 6 }, (_, index) => currentYear + 1 - index)
 const refreshKey = ref(0)
 const loading = ref(false)
 </script>
