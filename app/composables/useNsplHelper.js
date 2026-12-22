@@ -12,6 +12,12 @@ export const useNsplHelper = () => {
   };
 
   // ─── Editions ─────────────────────────────────────────────────────────────
+  const getIndexStatuses = (ids) => client('/api/v1/nspl/editions/index-status', {
+    method: 'POST', body: { edition_ids: ids },
+  });
+
+  const reindexEdition = (id) => client(`/api/v1/nspl/editions/${id}/reindex`, { method: 'POST' });
+
   const getEditions = async ({ page = 1, perPage = 25, search = '', status = '' } = {}) => {
     try {
       const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
@@ -238,6 +244,8 @@ export const useNsplHelper = () => {
 
   return {
     getCategories,
+    getIndexStatuses,
+    reindexEdition,
     getEditions,
     getEditionsList,
     getEdition,

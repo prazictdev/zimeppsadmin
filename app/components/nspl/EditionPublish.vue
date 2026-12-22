@@ -15,6 +15,7 @@
         <p class="py-4">
           Publish <span class="font-bold">{{ item.period }}</span>?
           Once published, prices become the official reference and the edition is locked from edits.
+          Products will be queued for AI indexing.
         </p>
         <div class="modal-action">
           <button class="btn" type="button" :onclick="`document.getElementById('${modalId}').close()`">Close</button>

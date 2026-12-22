@@ -27,7 +27,7 @@
       <div v-if="store.editionsLoading" class="flex justify-center py-10">
         <span class="loading loading-spinner loading-lg"></span>
       </div>
-      <div v-else>
+      <div v-else class="overflow-x-auto">
         <table class="table table-zebra mt-3 w-full">
           <thead>
             <tr>
@@ -39,13 +39,14 @@
               <th>Sections</th>
               <th>Products</th>
               <th>Status</th>
+              <th>AI index</th>
               <th>Published</th>
               <th class="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="!store.editions.length">
-              <td colspan="10" class="text-center text-base-content/50">No NSPL editions yet.</td>
+              <td colspan="11" class="text-center text-base-content/50">No NSPL editions yet.</td>
             </tr>
             <tr v-for="(item, i) in store.editions" :key="item.id">
               <td>{{ rowOffset + i + 1 }}</td>
@@ -59,6 +60,12 @@
               <td>{{ item.products_count ?? 0 }}</td>
               <td>
                 <span :class="['badge badge-sm', statusBadge(item.status)]">{{ item.status }}</span>
+              </td>
+              <td>
+                <NsplIndexStatus v-if="item.status === 'PUBLISHED'" :row="statuses[item.id]"
+                  :unavailable="unavailable" :submitting="submitting[item.id]" :can-edit="canEdit"
+                  @refresh="refresh" @reindex="reindex(item.id)" />
+                <span v-else>—</span>
               </td>
               <td class="text-sm text-base-content/70">
                 {{ item.published_at ? formatDate(item.published_at) : '—' }}
@@ -116,6 +123,7 @@
 <script setup>
 const store = useNsplStore();
 const { editionsPagination: pagination } = storeToRefs(store);
+const { statuses, unavailable, submitting, refresh, reindex } = useNsplIndex(() => store.editions);
 
 defineProps({
   canAdd:    { type: Boolean, default: false },

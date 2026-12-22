@@ -14,16 +14,21 @@
         </button>
       </div>
 
-      <div class="mt-2">
+      <div v-if="!store.loading && store.kbReady !== null" class="mt-2 flex items-center gap-2">
         <span :class="['badge badge-sm', store.kbReady ? 'badge-success' : 'badge-warning']">
           {{ store.kbReady ? 'Knowledge base ready' : 'Not indexed' }}
         </span>
+        <button class="btn btn-ghost btn-xs" type="button" @click="store.fetchAll()">Refresh</button>
       </div>
 
       <div v-if="store.loading" class="flex justify-center py-10">
         <span class="loading loading-spinner loading-lg" />
       </div>
-      <table v-else class="table table-zebra mt-3 w-full">
+      <div v-else-if="store.loadError" role="alert" class="alert alert-error mt-3">
+        <span>{{ store.loadError }}</span>
+        <button class="btn btn-sm" type="button" @click="store.fetchAll()">Retry</button>
+      </div>
+      <table v-else-if="store.kbReady !== null" class="table table-zebra mt-3 w-full">
         <thead>
           <tr>
             <th>#</th>
@@ -32,7 +37,7 @@
             <th>Citation</th>
             <th>UNSPSC</th>
             <th>Chunks</th>
-            <th>Indexed</th>
+            <th>Index status</th>
             <th class="text-right">Actions</th>
           </tr>
         </thead>
@@ -48,13 +53,14 @@
             <td class="font-mono text-sm">{{ item.unspsc_code || '—' }}</td>
             <td>{{ item.chunk_count }}</td>
             <td class="text-xs">
-              <span :class="['badge badge-sm', indexStatusClass(item.index_status)]" :title="item.index_error || ''">
-                {{ item.index_status || (item.indexed_at ? 'INDEXED' : 'PENDING') }}
+              <span v-if="item.status === 'ARCHIVED'" class="badge badge-sm badge-ghost">ARCHIVED</span>
+              <span v-else :class="['badge badge-sm', indexStatusClass(item.index_status)]">
+                {{ item.index_status }}
               </span>
-              <div v-if="item.indexed_at" class="mt-1">{{ formatDate(item.indexed_at) }}</div>
+              <div v-if="item.indexed_at" class="mt-1">Last indexed {{ formatDate(item.indexed_at) }}</div>
             </td>
             <td class="text-right">
-              <button v-if="canEdit" class="btn btn-ghost btn-xs" type="button" :disabled="['PENDING', 'PROCESSING'].includes(item.index_status)" @click="reindex(item.id)">
+              <button v-if="canEdit && item.status === 'ACTIVE'" class="btn btn-ghost btn-xs" type="button" :disabled="['PENDING', 'PROCESSING'].includes(item.index_status)" @click="reindex(item.id)">
                 Re-index
               </button>
               <button v-if="canDelete && item.status === 'ACTIVE'" class="btn btn-ghost btn-xs text-error" type="button" @click="archive(item)">
@@ -104,6 +110,7 @@
             <span class="label-text">PDF or text file</span>
             <input ref="fileInput" type="file" accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,text/markdown,text/csv" class="file-input file-input-bordered w-full" required @change="onFile" />
           </label>
+          <div v-if="store.uploadError" role="alert" class="alert alert-error">{{ store.uploadError }}</div>
           <div class="modal-action">
             <button class="btn" type="button" :disabled="submitting" @click="closeUpload">Cancel</button>
             <button class="btn btn-primary" type="submit" :disabled="submitting">
@@ -150,6 +157,7 @@ function indexStatusClass(status) {
 }
 
 function openUpload() {
+  store.uploadError = '';
   formType.value = 'REGULATIONS';
   formTitle.value = '';
   formCitation.value = '';
@@ -192,10 +200,10 @@ async function archive(item) {
 
 let refreshTimer;
 
-onMounted(async () => {
-  await store.fetchAll();
+onMounted(() => {
+  store.fetchAll();
   refreshTimer = window.setInterval(() => {
-    if (store.sources.some((source) => ['PENDING', 'PROCESSING'].includes(source.index_status))) {
+    if (store.sources.some((source) => source.status === 'ACTIVE' && ['PENDING', 'PROCESSING'].includes(source.index_status))) {
       store.fetchAll(true);
     }
   }, 5000);

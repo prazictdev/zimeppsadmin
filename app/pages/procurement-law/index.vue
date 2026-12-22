@@ -15,7 +15,6 @@
       <Icon name="lucide:alert-circle" />
       <span>You do not have permission to access this page.</span>
     </div>
-    <Loader :loading="store.loading" />
   </div>
 </template>
 
@@ -23,10 +22,5 @@
 definePageMeta({ layout: 'default' });
 useHead({ title: 'Procurement law library' });
 
-const store = useProcurementLawStore();
 const { canAccess, canAdd, canEdit, canDelete } = useCheckPermission('procurementlaw');
-
-onMounted(async () => {
-  if (canAccess) await store.fetchAll();
-});
 </script>

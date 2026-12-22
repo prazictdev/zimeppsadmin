@@ -16,6 +16,11 @@
               {{ edition?.products_count ?? 0 }} products
             </div>
             <p v-if="edition?.notes" class="mt-2 max-w-2xl text-sm text-base-content/70">{{ edition.notes }}</p>
+            <div v-if="edition?.status === 'PUBLISHED' && edition.id === editionId" class="mt-3 flex items-center gap-3">
+              <span class="text-sm font-semibold">AI index</span>
+              <NsplIndexStatus :row="statuses[editionId]" :unavailable="unavailable" :can-edit="canEdit"
+                :submitting="submitting[editionId]" @refresh="refresh" @reindex="reindex(editionId)" />
+            </div>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -220,6 +225,9 @@ const props = defineProps({
 
 const store = useNsplStore();
 const { currentEdition: edition, productsPagination: pagination } = storeToRefs(store);
+const { statuses, unavailable, submitting, refresh, reindex } = useNsplIndex(
+  () => edition.value?.id === props.editionId ? [edition.value] : [],
+);
 
 const searchInput = ref(store.productsFilters.search);
 const divisionInput = ref(store.productsFilters.divisionId ?? '');
