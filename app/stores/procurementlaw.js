@@ -51,7 +51,7 @@ export const useProcurementLawStore = defineStore('procurementlaw', () => {
     } catch (error) {
       const status = error?.response?.status ?? error?.statusCode ?? error?.status;
       const message = error?.data?.message || (isUpload && status === 403
-        ? 'Upload blocked (403 Forbidden). The server gave no reason. Ask an administrator to check the API and firewall logs for this upload.'
+        ? 'S3 upload completed, but the API blocked document registration (403 Forbidden).'
         : failure);
       if (isUpload) uploadError.value = message;
       else toast.error({ title: 'Error', message, position: 'topRight', layout: 2 });
@@ -59,7 +59,7 @@ export const useProcurementLawStore = defineStore('procurementlaw', () => {
     }
   };
 
-  const upload = (payload) => perform(() => uploadSource(payload), 'Uploaded', 'Upload failed.', true);
+  const upload = (payload) => perform(() => uploadSource(payload), 'Uploaded', 'Could not confirm document registration. Refresh the library before retrying.', true);
   const reindex = (id) => perform(() => reindexSource(id), 'Queued', 'Re-index failed.');
   const archive = (id) => perform(() => archiveSource(id), 'Archived', 'Archive failed.');
 

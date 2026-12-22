@@ -72,7 +72,7 @@
       </table>
     </div>
 
-    <dialog ref="uploadDialog" class="modal">
+    <dialog ref="uploadDialog" class="modal" @cancel="submitting && $event.preventDefault()">
       <div class="modal-box">
         <h3 class="text-lg font-bold">Upload procurement law document</h3>
         <form class="mt-4 space-y-3" @submit.prevent="submit">
@@ -87,11 +87,11 @@
           </label>
           <label class="form-control w-full">
             <span class="label-text">Title</span>
-            <input v-model="formTitle" type="text" class="input input-bordered w-full" required />
+            <input v-model.trim="formTitle" type="text" maxlength="255" class="input input-bordered w-full" required />
           </label>
           <label class="form-control w-full">
             <span class="label-text">Citation</span>
-            <input v-model="formCitation" type="text" class="input input-bordered w-full" placeholder="e.g. Chapter 22:23 or SI 5 of 2018" />
+            <input v-model="formCitation" type="text" maxlength="500" class="input input-bordered w-full" placeholder="e.g. Chapter 22:23 or SI 5 of 2018" />
           </label>
           <label class="form-control w-full">
             <span class="label-text">UNSPSC code <span class="text-base-content/50">(optional)</span></span>
@@ -107,20 +107,20 @@
             <span class="label-text-alt text-base-content/60">Enter a 2, 4, 6, or 8 digit segment, family, class, or commodity code.</span>
           </label>
           <label class="form-control w-full">
-            <span class="label-text">PDF or text file</span>
-            <input ref="fileInput" type="file" accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,text/markdown,text/csv" class="file-input file-input-bordered w-full" required @change="onFile" />
+            <span class="label-text">PDF, TXT, MD or CSV file (up to 50 MB)</span>
+            <input ref="fileInput" type="file" accept=".pdf,.txt,.md,.csv,application/pdf,text/plain,text/markdown,text/csv" class="file-input file-input-bordered w-full" required :disabled="submitting" @change="onFile" />
           </label>
           <div v-if="store.uploadError" role="alert" class="alert alert-error">{{ store.uploadError }}</div>
           <div class="modal-action">
             <button class="btn" type="button" :disabled="submitting" @click="closeUpload">Cancel</button>
             <button class="btn btn-primary" type="submit" :disabled="submitting">
-              <span v-if="submitting" class="loading loading-spinner loading-xs" />
+              <span v-if="submitting" role="status">{{ uploadedKey ? 'Queuing for indexing…' : 'Uploading to S3…' }}</span>
               <span v-else>Upload &amp; index</span>
             </button>
           </div>
         </form>
       </div>
-      <form method="dialog" class="modal-backdrop"><button>close</button></form>
+      <form method="dialog" class="modal-backdrop"><button :disabled="submitting">close</button></form>
     </dialog>
   </div>
 </template>
@@ -133,6 +133,7 @@ defineProps({
 });
 
 const store = useProcurementLawStore();
+const { presignAndUpload } = useS3Upload();
 
 const uploadDialog = ref(null);
 const fileInput = ref(null);
@@ -141,6 +142,7 @@ const formTitle = ref('');
 const formCitation = ref('');
 const formUnspscCode = ref('');
 const selectedFile = ref(null);
+const uploadedKey = ref(null);
 const submitting = ref(false);
 
 function formatDate(iso) {
@@ -163,6 +165,7 @@ function openUpload() {
   formCitation.value = '';
   formUnspscCode.value = '';
   selectedFile.value = null;
+  uploadedKey.value = null;
   if (fileInput.value) fileInput.value.value = '';
   uploadDialog.value?.showModal();
 }
@@ -172,21 +175,40 @@ function closeUpload() {
 }
 
 function onFile(e) {
+  store.uploadError = '';
+  uploadedKey.value = null;
   selectedFile.value = e.target.files?.[0] ?? null;
 }
 
 async function submit() {
-  if (!selectedFile.value) return;
+  const file = selectedFile.value;
+  if (submitting.value || !file) return;
+  if (!/\.(pdf|txt|md|csv)$/i.test(file.name) || !file.size || file.size > 50 * 1024 * 1024) {
+    store.uploadError = 'Choose a non-empty PDF, TXT, MD or CSV file up to 50 MB.';
+    return;
+  }
+  store.uploadError = '';
   submitting.value = true;
-  const payload = new FormData();
-  payload.append('source_type', formType.value);
-  payload.append('title', formTitle.value);
-  if (formCitation.value) payload.append('citation', formCitation.value);
-  if (formUnspscCode.value) payload.append('unspsc_code', formUnspscCode.value);
-  payload.append('file', selectedFile.value, selectedFile.value.name);
-  const created = await store.upload(payload);
-  submitting.value = false;
-  if (created) closeUpload();
+  try {
+    if (!uploadedKey.value) {
+      const { ok, key, error } = await presignAndUpload(file, 'procurement-law');
+      if (!ok || !key) {
+        store.uploadError = error || 'Could not upload the document to S3.';
+        return;
+      }
+      uploadedKey.value = key;
+    }
+    const created = await store.upload({
+      source_type: formType.value,
+      title: formTitle.value,
+      citation: formCitation.value || null,
+      unspsc_code: formUnspscCode.value || null,
+      file_key: uploadedKey.value,
+    });
+    if (created) closeUpload();
+  } finally {
+    submitting.value = false;
+  }
 }
 
 async function reindex(id) {
