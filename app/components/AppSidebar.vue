@@ -49,6 +49,15 @@
             </ul>
           </details>
         </li>
+        <li v-if="showCrmLink || showDeedsLink" class="mt-1">
+          <details :open="route.path.startsWith('/crm-sync') || route.path.startsWith('/deeds-credentials')">
+            <summary class="gap-2 rounded-lg font-medium"><Icon name="lucide:plug" class="h-4 w-4 shrink-0" /> Integrations</summary>
+            <ul class="mt-1">
+              <li v-if="showCrmLink"><NuxtLink to="/crm-sync" :class="['gap-2 rounded-md text-sm', route.path === '/crm-sync' ? 'bg-primary text-primary-content' : '']" @click="$emit('close')"><Icon name="lucide:refresh-cw" class="h-4 w-4 shrink-0" /> CRM synchronization</NuxtLink></li>
+              <li v-if="showDeedsLink"><NuxtLink to="/deeds-credentials" :class="['gap-2 rounded-md text-sm', route.path === '/deeds-credentials' ? 'bg-primary text-primary-content' : '']" @click="$emit('close')"><Icon name="lucide:key-round" class="h-4 w-4 shrink-0" /> Deeds credentials</NuxtLink></li>
+            </ul>
+          </details>
+        </li>
       </ul>
     </nav>
 
@@ -67,8 +76,12 @@ defineEmits(['close'])
 
 const route = useRoute()
 const { user } = useSanctumAuth()
+const { can } = useAbility()
 const { logoutUser } = useAuthHelper()
 const visibleModules = computed(() => user.value?.data?.modules ?? [])
+const hasModuleLink = path => visibleModules.value.some(module => (module.submodules ?? []).some(submodule => submodule.url === path))
+const showCrmLink = computed(() => can('can.access.crm-sync') && !hasModuleLink('/crm-sync'))
+const showDeedsLink = computed(() => can('can.access.deeds-credentials') && !hasModuleLink('/deeds-credentials'))
 
 const imgUrl = ref('/img/nationalemblem.png')
 const showLogoImage = ref(true)
