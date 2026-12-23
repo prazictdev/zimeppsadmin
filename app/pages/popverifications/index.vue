@@ -357,6 +357,10 @@
               <tbody><tr v-for="(w, i) in wallet" :key="i"><td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code || '—' }}</td><td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td><td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td><td class="text-right font-mono font-bold text-success">{{ formatAmount(w.available) }}</td><td class="text-right">{{ w.suspense_count ?? '—' }}</td></tr></tbody>
             </table>
           </div>
+          <div v-if="walletReceipting?.eligible" class="flex items-center gap-2 border-t border-base-300 bg-success/5 px-3 py-3 text-sm text-success">
+            <Icon name="lucide:circle-check" class="h-4 w-4 shrink-0" />
+            <span>{{ walletReceipting.currency }} {{ formatAmount(walletReceipting.available) }} is available in the {{ walletReceipting.account_type }} wallet. You can receipt this invoice directly from the wallet.</span>
+          </div>
         </section>
 
         <!-- Invoice details -->
@@ -504,7 +508,12 @@
 
         </div>
         <div v-show="!showProof" class="flex shrink-0 justify-end gap-2 border-t border-base-300 px-3 py-3 sm:px-6">
-          <button class="btn" @click="closeVerify">Cancel</button>
+          <button class="btn" :disabled="busy" @click="closeVerify">Cancel</button>
+          <button v-if="walletReceipting?.eligible" class="btn btn-primary" :disabled="busy || contextLoading" @click="confirmReceiptFromWallet">
+            <span v-if="walletSettling" class="loading loading-spinner loading-sm" />
+            <Icon v-else name="lucide:wallet-cards" class="h-4 w-4" />
+            Receipt from wallet
+          </button>
           <button
             class="btn btn-success"
             :disabled="busy || !selectedBtId"
@@ -594,6 +603,8 @@ const claimBusyId = ref(null)
 const candidates = ref([])
 const pop = ref(null)
 const wallet = ref([])
+const walletReceipting = ref(null)
+const walletSettling = ref(false)
 const contextLoading = ref(false)
 const contextError = ref('')
 const searching = ref(false)
@@ -1032,6 +1043,7 @@ const openVerify = async (inv) => {
   candidates.value = []
   pop.value = inv?.latest_transaction || null // Seed immediately; the context endpoint refreshes the full POP.
   wallet.value = []
+  walletReceipting.value = null
   contextError.value = ''
   selectedBtId.value = null
   manualQuery.value = ''
@@ -1046,6 +1058,7 @@ const openVerify = async (inv) => {
     const payload = data.value?.data ?? {}
     pop.value = payload.pop ?? pop.value
     wallet.value = payload.wallet ?? []
+    walletReceipting.value = payload.wallet_receipting ?? null
   } else {
     const message = error.value?.data?.message || error.value?.message || 'Verification details could not be loaded.'
     contextError.value = message
@@ -1101,6 +1114,28 @@ const confirmClaimAndSettle = async () => {
   const message = data.value?.message || 'Bank transaction claimed and invoice settled successfully.'
   claimFeedback.value = { type: 'success', message }
   toast.success({ title: 'Claim successful', message, position: 'topRight', layout: 2 })
+  refreshMyTasks()
+  closeVerify()
+  await fetchList(meta.value.current_page)
+}
+
+const confirmReceiptFromWallet = async () => {
+  if (!activeInvoice.value || !walletReceipting.value?.eligible || busy.value) return
+  busy.value = true
+  walletSettling.value = true
+  claimFeedback.value = null
+  const { data, error } = await helper.receiptFromWallet(activeInvoice.value.id, { notes: verifyNotes.value || null })
+  busy.value = false
+  walletSettling.value = false
+
+  if (error.value) {
+    const message = error.value?.data?.message || error.value?.message || 'The invoice could not be receipted from the wallet.'
+    claimFeedback.value = { type: 'error', message }
+    toast.error({ title: 'Wallet receipting failed', message, position: 'topRight', layout: 2 })
+    return
+  }
+
+  toast.success({ title: 'Invoice receipted', message: data.value?.message || 'Invoice settled from the company wallet.', position: 'topRight', layout: 2 })
   refreshMyTasks()
   closeVerify()
   await fetchList(meta.value.current_page)

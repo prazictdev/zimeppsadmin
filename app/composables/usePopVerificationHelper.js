@@ -106,5 +106,17 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  return { list, claim, release, manualVerify, cancel, popUrl, history, verificationContext, manualBankSearch, claimAndSettle }
+  const receiptFromWallet = async (invoiceId, payload) => {
+    try {
+      const data = await client(`/api/v1/pop-verifications/${invoiceId}/receipt-from-wallet`, {
+        method: 'POST',
+        body: payload,
+      })
+      return { data: ref(data), error: ref(null) }
+    } catch (err) {
+      return { data: ref(null), error: ref(err) }
+    }
+  }
+
+  return { list, claim, release, manualVerify, cancel, popUrl, history, verificationContext, manualBankSearch, claimAndSettle, receiptFromWallet }
 }
