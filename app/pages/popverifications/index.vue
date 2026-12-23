@@ -132,7 +132,7 @@
 
       <section class="border border-base-300 bg-base-100">
         <div class="flex flex-col gap-3 border-b border-base-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
-          <div><h2 class="text-sm font-bold">Invoice register</h2><p class="text-[11px] text-base-content/50">Newest invoices first. Pick an awaiting invoice before receipting it.</p></div>
+          <div><h2 class="text-sm font-bold">Invoice register</h2><p class="text-[11px] text-base-content/60">Your picked invoices awaiting receipt appear first.</p></div>
           <div class="flex items-center justify-between gap-3 text-xs text-base-content/55 lg:justify-end">
             <span>{{ sortedItems.length }} shown</span>
             <span class="hidden sm:inline">{{ meta.total }} total</span>
@@ -165,8 +165,9 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="inv in sortedItems" :key="inv.id" class="border-base-200 hover:bg-base-200/35">
+                <tr v-for="inv in sortedItems" :key="inv.id" class="border-base-200" :class="isMyPick(inv) ? 'bg-[#126B45]/10 hover:bg-[#126B45]/15' : 'hover:bg-base-200/35'">
                   <td class="max-w-64 py-2.5">
+                    <p v-if="isMyPick(inv)" class="mb-1 flex items-center gap-1 text-xs font-bold text-[#126B45]"><Icon name="lucide:pin" /> Picked by you</p>
                     <p class="truncate font-mono font-semibold">{{ inv.invoice_number }}</p>
                     <p class="mt-0.5 truncate text-[11px] text-base-content/55" :title="inv.company?.name">{{ inv.company?.name || 'Unknown company' }}</p>
                   </td>
@@ -222,7 +223,8 @@
           </div>
 
           <div class="divide-y divide-base-200 xl:hidden">
-            <article v-for="inv in sortedItems" :key="inv.id" class="p-4">
+            <article v-for="inv in sortedItems" :key="inv.id" class="p-4" :class="{ 'bg-[#126B45]/10': isMyPick(inv) }">
+              <p v-if="isMyPick(inv)" class="mb-1 flex items-center gap-1 text-xs font-bold text-[#126B45]"><Icon name="lucide:pin" /> Picked by you</p>
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
                   <p class="truncate font-mono font-semibold">{{ inv.invoice_number }}</p>
@@ -299,14 +301,37 @@
     </dialog>
 
     <!-- Verify modal — search + claim + settle -->
-    <dialog id="pop_verify_modal" class="modal">
-      <div class="modal-box max-w-6xl">
-        <div class="flex items-center justify-between border-b border-base-200 pb-2">
-          <h3 class="text-lg font-bold">Receipt invoice from bank transaction</h3>
-          <button class="btn btn-ghost btn-circle" @click="closeVerify">
+    <dialog id="pop_verify_modal" class="modal grid-cols-1" aria-labelledby="receipt-title" @close="resetProof">
+      <div class="flex h-dvh w-full min-w-0 flex-col bg-base-100">
+        <div class="flex items-center justify-between gap-3 px-3 pt-3 sm:px-6">
+          <div class="min-w-0">
+            <h3 id="receipt-title" class="text-base font-bold sm:text-lg">Receipt invoice from bank transaction</h3>
+            <p class="truncate text-sm text-base-content/70">{{ activeInvoice?.invoice_number }} · {{ activeInvoice?.company?.name }}</p>
+          </div>
+          <button class="btn btn-ghost btn-circle shrink-0" aria-label="Close" @click="closeVerify">
             <Icon name="lucide:x" />
           </button>
         </div>
+        <div class="tabs tabs-border shrink-0 border-b border-base-300 px-1 sm:px-6" role="tablist" aria-label="Invoice review" @keydown.left.prevent="switchReviewTab" @keydown.right.prevent="switchReviewTab">
+          <button id="receipt-tab" :tabindex="showProof ? -1 : 0" role="tab" aria-controls="receipt-panel" :aria-selected="!showProof" class="tab px-2 sm:px-4" :class="{ 'tab-active text-primary font-bold': !showProof }" @click="showProof = false">Bank transaction</button>
+          <button id="proof-tab" :tabindex="showProof ? 0 : -1" role="tab" aria-controls="proof-panel" :aria-selected="showProof" class="tab px-2 sm:px-4" :class="{ 'tab-active text-primary font-bold': showProof }" @click="viewProof">Proof of payment</button>
+        </div>
+        <div v-show="showProof" id="proof-panel" role="tabpanel" aria-labelledby="proof-tab" class="flex min-h-0 flex-1 flex-col bg-base-200">
+          <div v-if="proofLoading" class="m-auto flex items-center gap-2" role="status"><span class="loading loading-spinner" /> Loading proof…</div>
+          <div v-else-if="proofError" class="m-auto p-4 text-center" role="alert">
+            <p>{{ proofError }}</p>
+            <button class="btn btn-sm mt-3" @click="viewProof">Try again</button>
+          </div>
+          <template v-else-if="proofUrl">
+            <div class="flex justify-end gap-2 bg-base-100 px-3 py-2 sm:px-6">
+              <button class="btn btn-sm btn-ghost" @click="loadProof">Reload</button>
+              <a :href="proofUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm"><Icon name="lucide:external-link" /> Open in new tab</a>
+            </div>
+            <img v-if="/\.(png|jpe?g|webp|gif)(\?|$)/i.test(proofUrl)" :src="proofUrl" alt="Submitted proof of payment" class="min-h-0 w-full flex-1 object-contain" @error="proofError = 'Could not load the proof image.'" />
+            <iframe v-else :src="proofUrl" title="Submitted proof of payment" class="min-h-0 w-full flex-1 border-0" referrerpolicy="no-referrer" />
+          </template>
+        </div>
+        <div v-show="!showProof" id="receipt-panel" role="tabpanel" aria-labelledby="receipt-tab" class="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-6">
 
         <!-- Wallet balances are the first reconciliation context an officer sees. -->
         <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
@@ -344,7 +369,7 @@
 
         <!-- Submitted POP -->
         <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
-          <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2"><h4 class="text-sm font-bold">Submitted proof of payment</h4><button class="btn btn-ghost btn-xs" @click="openPop(activeInvoice?.id)"><Icon name="lucide:external-link" /> View document</button></div>
+          <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2"><h4 class="text-sm font-bold">Submitted proof of payment</h4><button class="btn btn-ghost btn-xs" @click="viewProof"><Icon name="lucide:file-text" /> View document</button></div>
           <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50"><span class="loading loading-spinner loading-xs" /> Loading proof details…</div>
           <div v-else class="overflow-x-auto">
             <table class="table table-xs min-w-[1150px]">
@@ -474,7 +499,8 @@
           <textarea v-model="verifyNotes" rows="2" class="textarea textarea-bordered w-full" placeholder="Internal notes for the audit trail..."></textarea>
         </fieldset>
 
-        <div class="modal-action flex-wrap gap-2">
+        </div>
+        <div v-show="!showProof" class="flex shrink-0 justify-end gap-2 border-t border-base-300 px-3 py-3 sm:px-6">
           <button class="btn" @click="closeVerify">Cancel</button>
           <button
             class="btn btn-success"
@@ -694,6 +720,9 @@ const sortValue = (inv, key) => {
 }
 
 const sortedItems = computed(() => [...filteredItems.value].sort((left, right) => {
+  const priority = Number(isMyPick(right)) - Number(isMyPick(left))
+  if (priority) return priority
+
   const leftValue = sortValue(left, sortKey.value)
   const rightValue = sortValue(right, sortKey.value)
   const comparison = typeof leftValue === 'string'
@@ -834,6 +863,7 @@ const invoiceStatusBadge = (status) => {
 }
 
 const isActionable = inv => String(inv?.status || '').toUpperCase() === 'AWAITING'
+const isMyPick = inv => isActionable(inv) && activeClaim(inv)?.is_mine === true
 
 const closeActionMenu = (event) => {
   event?.currentTarget?.closest('details')?.removeAttribute('open')
@@ -862,6 +892,7 @@ const pickInvoice = async (inv) => {
   }
 
   updateInvoiceClaim(inv.id, data.value?.data?.claim ?? null)
+  if (meta.value.current_page > 1) await reload()
   refreshMyTasks()
   toast.success({ title: 'Invoice picked', message: 'Verification actions are now available to you.', position: 'topRight', layout: 2 })
 }
@@ -954,7 +985,44 @@ const openLinkedInvoice = () => {
   openVerify(invoice)
 }
 
+const showProof = ref(false)
+const proofUrl = ref('')
+const proofLoading = ref(false)
+const proofError = ref('')
+let proofRequest = 0
+
+const resetProof = () => {
+  proofRequest++
+  showProof.value = false
+  proofUrl.value = ''
+  proofError.value = ''
+  proofLoading.value = false
+}
+
+const loadProof = async () => {
+  const request = ++proofRequest
+  proofLoading.value = true
+  proofError.value = ''
+  const { data, error } = await helper.popUrl(activeInvoice.value.id)
+  if (request !== proofRequest) return
+  proofLoading.value = false
+  proofUrl.value = data.value?.data?.url || ''
+  if (!proofUrl.value) proofError.value = error.value?.data?.message || 'Could not load the proof of payment.'
+}
+
+const viewProof = () => {
+  showProof.value = true
+  if (!proofLoading.value && (!proofUrl.value || proofError.value)) loadProof()
+}
+
+const switchReviewTab = () => {
+  if (showProof.value) showProof.value = false
+  else viewProof()
+  document.getElementById(showProof.value ? 'proof-tab' : 'receipt-tab').focus()
+}
+
 const openVerify = async (inv) => {
+  document.getElementById('receipt-panel').scrollTop = 0
   activeInvoice.value = inv
   verifyNotes.value = ''
   candidates.value = []
@@ -967,6 +1035,7 @@ const openVerify = async (inv) => {
   document.getElementById('pop_verify_modal').showModal()
   contextLoading.value = true
   const { data, error } = await helper.verificationContext(inv.id)
+  if (activeInvoice.value?.id !== inv.id) return
   contextLoading.value = false
   if (!error.value) {
     const payload = data.value?.data ?? {}
