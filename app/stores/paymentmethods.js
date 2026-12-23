@@ -4,6 +4,8 @@ export const usePaymentMethodStore = defineStore('paymentmethod', () => {
   const items = ref([])
   const loading = ref(false)
   const togglingId = ref(null)
+  const parameters = ref([])
+  const parametersLoading = ref(false)
 
   const {
     getPaymentMethodsByChannel,
@@ -12,6 +14,10 @@ export const usePaymentMethodStore = defineStore('paymentmethod', () => {
     updatePaymentMethod,
     deletePaymentMethod,
     togglePaymentMethodActive,
+    getPaymentMethodParameters,
+    createPaymentMethodParameter,
+    updatePaymentMethodParameter,
+    deletePaymentMethodParameter,
   } = usePaymentMethodHelper()
   const channelStore = usePaymentChannelStore()
   const toast = useToast()
@@ -94,5 +100,58 @@ export const usePaymentMethodStore = defineStore('paymentmethod', () => {
     return false
   }
 
-  return { items, loading, togglingId, fetchByChannel, findOne, create, update, remove, toggleActive }
+  const fetchParameters = async (methodId) => {
+    parametersLoading.value = true
+    const { data, error } = await getPaymentMethodParameters(methodId)
+    parametersLoading.value = false
+    if (!error.value) {
+      parameters.value = data.value?.data ?? []
+      return true
+    }
+    toast.error({ title: 'Error', message: error.value?.data?.message ?? 'Failed to load gateway parameters.', position: 'topRight', layout: 2 })
+    return false
+  }
+
+  const saveParameter = async (methodId, parameterId, payload) => {
+    const result = parameterId
+      ? await updatePaymentMethodParameter(methodId, parameterId, payload)
+      : await createPaymentMethodParameter(methodId, payload)
+    const response = result.data?.value
+    if (result.status?.value && response?.status === true) {
+      toast.success({ title: 'Parameters saved', message: response.message, position: 'topRight', layout: 2 })
+      await fetchParameters(methodId)
+      return true
+    }
+    toast.error({ title: 'Error', message: result.error?.value?.data?.message ?? response?.message ?? 'Failed to save gateway parameters.', position: 'topRight', layout: 2 })
+    return false
+  }
+
+  const removeParameter = async (methodId, parameterId) => {
+    const { data, status, error } = await deletePaymentMethodParameter(methodId, parameterId)
+    const response = data?.value
+    if (status?.value && response?.status === true) {
+      toast.success({ title: 'Parameters removed', message: response.message, position: 'topRight', layout: 2 })
+      await fetchParameters(methodId)
+      return true
+    }
+    toast.error({ title: 'Error', message: error?.value?.data?.message ?? 'Failed to remove gateway parameters.', position: 'topRight', layout: 2 })
+    return false
+  }
+
+  return {
+    items,
+    loading,
+    togglingId,
+    parameters,
+    parametersLoading,
+    fetchByChannel,
+    findOne,
+    create,
+    update,
+    remove,
+    toggleActive,
+    fetchParameters,
+    saveParameter,
+    removeParameter,
+  }
 })

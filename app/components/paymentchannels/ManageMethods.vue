@@ -74,6 +74,7 @@
                 </td>
                 <td class="text-right">
                   <div class="flex justify-end gap-1.5">
+                    <PaymentchannelsMethodParameters v-if="item.code === 'online_payment'" :item="method" />
                     <PaymentchannelsMethodEdit :item="method" :channel-id="item.id" />
                     <PaymentchannelsMethodDelete :item="method" :channel-id="item.id" />
                   </div>
