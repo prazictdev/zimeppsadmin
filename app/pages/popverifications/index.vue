@@ -345,13 +345,16 @@
           <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50">
             <span class="loading loading-spinner loading-xs" /> Loading balances…
           </div>
+          <div v-else-if="contextError" role="alert" class="px-3 py-5 text-center text-sm text-error">
+            Company wallet balances could not be loaded. {{ contextError }}
+          </div>
           <div v-else-if="!wallet.length" class="px-3 py-5 text-center text-xs text-base-content/50">
             No available wallet balance for this company.
           </div>
           <div v-else class="overflow-x-auto">
             <table class="table table-xs min-w-[650px]">
               <thead><tr><th>Bank account</th><th>Currency</th><th class="text-right">Deposited</th><th class="text-right">Used</th><th class="text-right">Available</th><th class="text-right">Rows</th></tr></thead>
-              <tbody><tr v-for="(w, i) in wallet" :key="i"><td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code }}</td><td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td><td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td><td class="text-right font-mono font-bold text-success">{{ formatAmount(w.available) }}</td><td class="text-right">{{ w.suspense_count }}</td></tr></tbody>
+              <tbody><tr v-for="(w, i) in wallet" :key="i"><td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code || '—' }}</td><td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td><td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td><td class="text-right font-mono font-bold text-success">{{ formatAmount(w.available) }}</td><td class="text-right">{{ w.suspense_count ?? '—' }}</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -592,6 +595,7 @@ const candidates = ref([])
 const pop = ref(null)
 const wallet = ref([])
 const contextLoading = ref(false)
+const contextError = ref('')
 const searching = ref(false)
 const hasSearched = ref(false)
 const selectedBtId = ref(null)
@@ -1028,6 +1032,7 @@ const openVerify = async (inv) => {
   candidates.value = []
   pop.value = inv?.latest_transaction || null // Seed immediately; the context endpoint refreshes the full POP.
   wallet.value = []
+  contextError.value = ''
   selectedBtId.value = null
   manualQuery.value = ''
   hasSearched.value = false
@@ -1043,6 +1048,7 @@ const openVerify = async (inv) => {
     wallet.value = payload.wallet ?? []
   } else {
     const message = error.value?.data?.message || error.value?.message || 'Verification details could not be loaded.'
+    contextError.value = message
     toast.error({ title: 'Unable to load details', message, position: 'topRight', layout: 2 })
   }
 }
@@ -1119,6 +1125,7 @@ const confirmCancel = async () => {
 }
 
 const formatAmount = (v) => {
+  if (v == null || v === '') return '—'
   const n = Number(v)
   if (!Number.isFinite(n)) return '—'
   return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
