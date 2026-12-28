@@ -154,35 +154,40 @@
     </template>
 
     <dialog ref="dialog" class="modal" aria-labelledby="company-title" @close="closeDetails">
-      <div class="modal-box max-w-3xl">
-        <header class="flex items-start justify-between gap-3">
-          <h3 id="company-title" class="text-lg font-semibold">{{ selected?.name }}</h3>
-          <button class="btn btn-circle btn-ghost btn-sm" aria-label="Close company details" @click="dialog.close()"><Icon name="lucide:x" /></button>
-        </header>
-        <div v-if="detailError" role="alert" class="alert alert-error mt-4">{{ detailError }} <button class="btn btn-sm" @click="view(selected)">Retry</button></div>
-        <p v-else-if="!details" role="status" class="py-8">Loading company details…</p>
-        <template v-else>
-          <div v-if="canEdit" class="mt-4 flex flex-wrap items-center gap-3">
-            <button type="button" class="btn btn-primary btn-sm h-auto min-h-9 py-2"
-              :disabled="syncing || bulkRunning || !details.reg_number" @click="syncPeople">
-              <Icon name="lucide:refresh-cw" :class="{ 'animate-spin': syncing }" />
-              {{ syncing ? 'Syncing…' : details.details_synced_at ? 'Refresh directors and shareholders' : 'Sync directors and shareholders' }}
-            </button>
-            <span v-if="!details.reg_number" class="text-sm text-base-content/70">A registration number is required.</span>
-            <span v-else-if="syncMessage" class="text-sm text-success" role="status">{{ syncMessage }}</span>
-            <span v-if="syncError" class="text-sm text-error" role="alert">{{ syncError }}</span>
+      <div class="modal-box max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-7xl overflow-y-auto p-0">
+        <header class="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-base-300 bg-base-100 px-4 py-4 sm:px-6">
+          <div class="min-w-0">
+            <h3 id="company-title" class="text-lg font-semibold wrap-anywhere">{{ selected?.name }}</h3>
+            <p v-if="details?.reg_number" class="mt-1 text-sm text-base-content/65">{{ details.reg_number }}</p>
           </div>
-          <DeedsCompanyPeople :company="details" />
-          <section v-for="group in fields" :key="group.title" class="mt-5 border-t border-base-300 pt-4">
-            <h4 class="mb-3 font-semibold">{{ group.title }}</h4>
-            <dl class="grid gap-3 text-sm sm:grid-cols-2">
-              <div v-for="(label, key) in group.items" :key="key">
-                <dt class="text-base-content/65">{{ label }}</dt>
-                <dd class="break-words font-medium">{{ display(details[key]) }}</dd>
-              </div>
-            </dl>
-          </section>
-        </template>
+          <button class="btn btn-circle btn-ghost btn-sm shrink-0" aria-label="Close company details" @click="dialog.close()"><Icon name="lucide:x" /></button>
+        </header>
+        <div class="px-4 pb-5 sm:px-6 sm:pb-6">
+          <div v-if="detailError" role="alert" class="alert alert-error mt-4">{{ detailError }} <button class="btn btn-sm" @click="view(selected)">Retry</button></div>
+          <p v-else-if="!details" role="status" class="py-8">Loading company details…</p>
+          <template v-else>
+            <div v-if="canEdit" class="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" class="btn btn-primary btn-sm h-auto min-h-9 py-2"
+                :disabled="syncing || bulkRunning || !details.reg_number" @click="syncPeople">
+                <Icon name="lucide:refresh-cw" :class="{ 'animate-spin': syncing }" />
+                {{ syncing ? 'Syncing…' : details.details_synced_at ? 'Refresh directors and shareholders' : 'Sync directors and shareholders' }}
+              </button>
+              <span v-if="!details.reg_number" class="text-sm text-base-content/70">A registration number is required.</span>
+              <span v-else-if="syncMessage" class="text-sm text-success" role="status">{{ syncMessage }}</span>
+              <span v-if="syncError" class="text-sm text-error" role="alert">{{ syncError }}</span>
+            </div>
+            <DeedsCompanyPeople :company="details" />
+            <section v-for="group in fields" :key="group.title" class="mt-5 border-t border-base-300 pt-4">
+              <h4 class="mb-3 font-semibold">{{ group.title }}</h4>
+              <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                <div v-for="(label, key) in group.items" :key="key">
+                  <dt class="text-base-content/65">{{ label }}</dt>
+                  <dd class="break-words font-medium">{{ display(details[key]) }}</dd>
+                </div>
+              </dl>
+            </section>
+          </template>
+        </div>
       </div>
       <form method="dialog" class="modal-backdrop"><button>Close</button></form>
     </dialog>

@@ -113,14 +113,21 @@ async function renderPeople(company) {
   return renderToString(app)
 }
 
-test('renders synced people, zero shares and the company-specific sync time', async () => {
+test('shows director and shareholder details in separate tables with the sync time', async () => {
   const html = await renderPeople({
     details_synced_at: '2026-12-28T08:40:38Z',
-    directors: [{ name: 'Jane Doe' }],
-    shareholders: [{ name: 'Sam Lee', share_type: 'Ordinary', ordinary_shares: 120, preference_shares: 0, share_percentage: 60 }],
+    directors: [{ name: 'Jane Doe', identification_number: 'director-id', address: 'Director address', email: 'director@example.test' }],
+    shareholders: [{ name: 'Sam Lee', identification_number: 'holder-id', address: 'Holder address', email: 'holder@example.test', share_type: 'Ordinary', ordinary_shares: 120, preference_shares: 0, share_percentage: 60 }],
   })
-  for (const value of ['10:40:38 CAT', 'Directors (1)', 'Jane Doe', 'Shareholders (1)', 'Sam Lee', '>120<', '>0<', '60%']) {
-    assert.ok(html.includes(value), value)
+  for (const value of ['10:40:38 CAT', 'Directors (1)', 'Shareholders (1)']) assert.ok(html.includes(value), value)
+  const tables = html.match(/<table\b[\s\S]*?<\/table>/g)
+  assert.equal(tables.length, 2)
+  for (const value of ['Identification number', 'Jane Doe', 'director-id', 'Director address', 'director@example.test']) {
+    assert.ok(tables[0].includes(value), value)
+  }
+  assert.doesNotMatch(tables[0], /Ordinary shares|Sam Lee/)
+  for (const value of ['Sam Lee', 'holder-id', 'Holder address', 'holder@example.test', 'Ordinary shares', '>120<', '>0<', '60%']) {
+    assert.ok(tables[1].includes(value), value)
   }
 })
 
