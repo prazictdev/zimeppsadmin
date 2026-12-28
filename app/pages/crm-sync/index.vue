@@ -5,9 +5,12 @@
         <h1 class="text-2xl font-semibold">CRM synchronization</h1>
         <p class="mt-1 text-sm text-base-content/60">Monitor financial records and retry failed CRM synchronization.</p>
       </div>
-      <button v-if="canAccess" type="button" class="btn btn-sm btn-outline self-start" :disabled="loading" @click="load">
-        <Icon name="lucide:refresh-cw" class="h-4 w-4" :class="{ 'animate-spin': loading }" /> Refresh
-      </button>
+      <div v-if="canAccess" class="flex flex-wrap gap-2">
+        <NuxtLink to="/crm-sync/reconciliation" class="btn btn-sm btn-primary"><Icon name="lucide:link-2" /> Reconcile customers</NuxtLink>
+        <button type="button" class="btn btn-sm btn-outline self-start" :disabled="loading" @click="load">
+          <Icon name="lucide:refresh-cw" class="h-4 w-4" :class="{ 'animate-spin': loading }" /> Refresh
+        </button>
+      </div>
     </header>
 
     <div v-if="!canAccess" class="alert alert-error" role="alert">You do not have permission to view CRM synchronization records.</div>

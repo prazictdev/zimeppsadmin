@@ -6,6 +6,9 @@
         <p class="mt-1 text-sm text-base-content/60">Manage authentication and monitor company verification attempts.</p>
       </div>
       <div v-if="canAccess" class="flex flex-wrap items-center gap-2">
+        <NuxtLink class="btn btn-sm btn-outline" to="/deeds-credentials/companies">
+          <Icon name="lucide:chart-column" class="h-4 w-4" /> Company statistics
+        </NuxtLink>
         <button class="btn btn-sm btn-ghost" :disabled="loading" @click="load">
           <Icon name="lucide:refresh-cw" class="h-4 w-4" :class="{ 'animate-spin': loading }" /> Refresh
         </button>
