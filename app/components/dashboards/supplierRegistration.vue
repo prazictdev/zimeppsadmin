@@ -20,6 +20,39 @@
         </article>
       </div>
 
+      <article v-if="approvalBreakdown" class="border border-base-300 bg-base-100" aria-labelledby="approval-breakdown-title">
+        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 px-4 py-3">
+          <div class="flex items-center gap-2">
+            <Icon name="lucide:badge-check" class="h-4 w-4 text-primary" />
+            <div>
+              <h2 id="approval-breakdown-title" class="text-sm font-bold">Approval breakdown</h2>
+              <p class="text-[11px] text-base-content/55">Share of approved registrations in the selected session</p>
+            </div>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span class="text-xs text-base-content/65">Total approved</span>
+            <strong class="text-xl tabular-nums">{{ integer(approvalBreakdown.total) }}</strong>
+          </div>
+        </header>
+        <div class="space-y-4 px-4 py-4">
+          <div v-if="approvalBreakdown.total > 0" class="flex h-2 overflow-hidden rounded-full bg-base-200" aria-hidden="true">
+            <span v-for="item in approvalItems" :key="item.key" :class="item.accent" :style="{ width: `${item.percentage}%` }"></span>
+          </div>
+          <dl class="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
+            <div v-for="item in approvalItems" :key="item.key" class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-base-200 px-3 py-2.5">
+              <dt class="flex items-center gap-2 text-xs font-medium">
+                <span :class="item.accent" class="h-2 w-2 shrink-0 rounded-full" aria-hidden="true"></span>{{ item.label }}
+              </dt>
+              <dd class="flex shrink-0 items-baseline gap-2 tabular-nums">
+                <strong class="text-base">{{ integer(item.count) }}</strong>
+                <span class="text-xs text-base-content/65">{{ formatPercentage(item.percentage) }}</span>
+              </dd>
+            </div>
+          </dl>
+          <p v-if="approvalBreakdown.unrecorded?.count" class="text-[11px] text-base-content/60">Some older approvals have no recorded method.</p>
+        </div>
+      </article>
+
       <div class="grid gap-3 xl:grid-cols-12">
         <article class="border border-base-300 bg-base-100 xl:col-span-4">
           <div class="flex items-center gap-2 border-b border-base-200 px-4 py-3"><Icon name="lucide:workflow" class="h-4 w-4 text-primary" /><div><h2 class="text-sm font-bold">Registration pipeline</h2><p class="text-[10px] text-base-content/45">Current position of every category registration</p></div></div>
@@ -88,6 +121,14 @@ let refreshTimer
 
 const colors = { green: '#126B45', blue: '#247BA0', amber: '#D89414', red: '#C7444E', purple: '#7656A8', teal: '#4E8D7C' }
 const pipeline = computed(() => analytics.value.registration_pipeline ?? {})
+const approvalBreakdown = computed(() => analytics.value.registration_approval_breakdown ?? null)
+const approvalItems = computed(() => [
+  { key: 'manual', label: 'Approved manually', accent: 'bg-[#247BA0]', ...approvalBreakdown.value?.manual },
+  { key: 'automatic', label: 'Approved automatically', accent: 'bg-[#126B45]', ...approvalBreakdown.value?.automatic },
+  ...(approvalBreakdown.value?.unrecorded?.count > 0 ? [
+    { key: 'unrecorded', label: 'Method unrecorded', accent: 'bg-base-content/35', ...approvalBreakdown.value.unrecorded },
+  ] : []),
+])
 const categories = computed(() => analytics.value.registrations_by_category_status ?? [])
 const countries = computed(() => analytics.value.companies_by_country ?? analytics.value.registrations_by_country ?? [])
 const specialInterestGroups = computed(() => analytics.value.companies_by_special_interest_group ?? [])
@@ -105,6 +146,8 @@ const windowLabel = computed(() => ({ today: 'Today', '1h': 'Last 1 hour', '3h':
 const updatedAtLabel = computed(() => analytics.value.generated_at ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(analytics.value.generated_at)) : 'not yet')
 
 const integer = value => Number(value || 0).toLocaleString()
+const percentageFormatter = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
+const formatPercentage = value => percentageFormatter.format(Number(value || 0) / 100)
 const summaryCards = computed(() => [
   { label: 'New bidder companies', value: newBidders.value.total, note: windowLabel.value, icon: 'lucide:building-2', accent: 'bg-[#126B45]', tone: 'text-[#126B45]' },
   { label: 'Registered companies', value: registeredCompanies.value, note: `Distinct bidders in ${analytics.value.year ?? 'this session'}`, icon: 'lucide:landmark', accent: 'bg-[#247BA0]', tone: 'text-[#247BA0]' },
