@@ -409,7 +409,7 @@
           </div>
           <div v-if="crmOpening?.status === 'idle'" class="border-t border-base-200 px-3 py-2">
             <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest)">
-              Top up from EGP
+              Retrieve wallet balance from CRM
             </button>
           </div>
           <div v-else-if="crmOpening" class="space-y-2 border-t border-base-300 px-3 py-3 text-sm" aria-live="polite">

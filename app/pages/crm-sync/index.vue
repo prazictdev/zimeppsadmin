@@ -123,9 +123,10 @@
                   <p v-if="row.sync_status === 'UNCONFIRMED'" class="text-xs text-warning-content bg-warning/20 px-1 rounded">Confirmation missing</p>
                 </td>
                 <td>{{ row.reserved_by }}</td>
-                <td class="whitespace-nowrap">{{ dateLabel(row.date, true) }}</td>
+                <td class="whitespace-nowrap">{{ dateLabel(row.date, true) }}<p class="text-xs text-base-content/60">Request #{{ row.id }}</p></td>
                 <td>
-                  <span class="badge badge-sm whitespace-nowrap" :class="tone(row.sync_status)">{{ label(row.sync_status) }}</span>
+                  <span class="badge badge-sm whitespace-nowrap" :class="tone(row.sync_status)">{{ row.sync_status === 'CANCELLING' ? 'Removal pending' : label(row.sync_status) }}</span>
+                  <p v-if="row.overlapping_requests?.length" class="mt-1 text-xs font-medium text-warning-content bg-warning/20 rounded px-1">Shares a deposit with #{{ row.overlapping_requests.join(', #') }}</p>
                   <p v-if="row.total > 1" class="mt-1 text-xs text-base-content/60">{{ row.synced }} of {{ row.total }} credits synced</p>
                 </td>
                 <td class="max-w-xs text-xs">
@@ -134,12 +135,17 @@
                 </td>
                 <td class="text-right">
                   <button v-if="row.synced" type="button" class="btn btn-link btn-sm whitespace-nowrap" @click="switchTab('suspenses', row.id)">View suspenses</button>
-                  <button v-if="canEdit && ['FAILED', 'UNCONFIRMED'].includes(row.sync_status)" type="button"
+                  <button v-if="canEdit && (row.sync_status === 'FAILED' || (row.sync_status === 'UNCONFIRMED' && !row.overlapping_requests?.length))" type="button"
                     class="btn btn-sm btn-outline btn-primary" :disabled="!!retrying"
                     :aria-label="'Retry wallet reservation for ' + row.company"
                     @click="retryStep({ kind: 'wallet-reservation', id: row.id, can_retry: true })">
                     <Icon name="lucide:refresh-cw" class="size-4" :class="{ 'animate-spin': retrying === 'wallet-reservation-' + row.id }" />
                     Retry
+                  </button>
+                  <button v-if="canEdit && !row.synced && ['PENDING', 'UNCONFIRMED', 'FAILED', 'CANCELLING'].includes(row.sync_status)"
+                    type="button" class="btn btn-sm btn-ghost text-error whitespace-nowrap" :disabled="!!retrying" @click="openRemoval(row)">
+                    <Icon name="lucide:trash-2" class="size-4" />
+                    {{ row.sync_status === 'CANCELLING' ? 'Retry removal' : 'Remove and start again' }}
                   </button>
                 </td>
               </tr>
@@ -274,6 +280,33 @@
       </section>
     </template>
 
+    <dialog ref="removalDialog" class="modal" aria-labelledby="removal-heading" @cancel="retrying && $event.preventDefault()">
+      <div v-if="removal" class="modal-box space-y-4">
+        <h2 id="removal-heading" class="text-lg font-bold">{{ removed ? 'Reservation removed' : 'Remove reservation #' + removal.id + '?' }}</h2>
+        <div>
+          <p class="font-semibold">{{ removal.company }}</p>
+          <p class="text-sm text-base-content/60">{{ removal.regnumber }} · {{ dateLabel(removal.date, true) }}</p>
+        </div>
+        <template v-if="!removed">
+          <ul class="divide-y divide-base-200 rounded-lg border border-base-200 px-3">
+            <li v-for="item in removal.amounts" :key="item.currency + item.type" class="flex justify-between py-2 text-sm">
+              <span>{{ item.type === 'REFUNDABLE' ? 'Refundable' : 'Non-refundable' }}</span><strong>{{ amountLabel(item) }}</strong>
+            </li>
+          </ul>
+          <p class="text-sm">This cancels the entire request and releases any undelivered funds it holds back to EGP. A request with posted credits cannot be removed.</p>
+          <p v-if="removal.overlapping_requests?.length" class="alert alert-warning text-sm">Request #{{ removal.overlapping_requests.join(', #') }} uses the same deposit. Only request #{{ removal.id }} will be removed.</p>
+          <p v-if="removalError" role="alert" class="text-sm text-error">{{ removalError }}</p>
+        </template>
+        <p v-else class="text-sm">Check any other reservations for this company before starting again. Open the invoice and select “Retrieve wallet balance from CRM” to review the available funds.</p>
+        <div class="modal-action">
+          <button type="button" class="btn" :disabled="!!retrying" @click="removalDialog.close()">{{ removed || removalError || removal.sync_status === 'CANCELLING' ? 'Close' : 'Keep reservation' }}</button>
+          <NuxtLink v-if="removed" class="btn btn-primary" :to="{path: '/invoices', query: {invoice: removal.company}}">View invoices</NuxtLink>
+          <button v-else type="button" class="btn btn-error" :disabled="!!retrying" @click="removeReservation">
+            <span v-if="retrying" class="loading loading-spinner loading-sm" />Remove reservation
+          </button>
+        </div>
+      </div>
+    </dialog>
     <dialog ref="dialog" class="modal">
       <div v-if="selected" class="modal-box max-w-2xl">
         <form method="dialog"><button class="btn btn-sm btn-circle btn-ghost absolute right-3 top-3" aria-label="Close">✕</button></form>
@@ -443,6 +476,32 @@ async function reconcileCustomer(row) {
   }
 }
 const retrying = ref('')
+const removalDialog = ref(null)
+const removal = ref(null)
+const removalError = ref('')
+const removed = ref(false)
+async function openRemoval(row) {
+  removal.value = row
+  removed.value = false
+  removalError.value = ''
+  await nextTick()
+  removalDialog.value.showModal()
+}
+async function removeReservation() {
+  if (!canEdit.value || retrying.value || !removal.value || removed.value) return
+  retrying.value = 'remove-' + removal.value.id
+  removalError.value = ''
+  try {
+    await client('/api/v1/crm-sync/wallet-reservations/' + removal.value.id + '/cancel', { method: 'POST' })
+    removed.value = true
+    if (rows.value.length === 1 && page.value > 1) page.value--
+  } catch (error) {
+    removalError.value = error?.data?.message || 'Removal not confirmed. Refresh before trying again.'
+  } finally {
+    retrying.value = ''
+    await load(true)
+  }
+}
 const monitor = ref(null)
 const emptyFailures = computed(() => resource.value === 'failures' && !appliedSearch.value && !monitor.value?.failures)
 const services = computed(() => [
