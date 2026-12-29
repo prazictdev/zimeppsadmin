@@ -4,7 +4,7 @@
       <Icon name="lucide:pencil" class="h-3.5 w-3.5" />
     </button>
 
-    <dialog :id="`edit_paymentmethod_modal_${item.id}`" class="modal">
+    <dialog :id="`edit_paymentmethod_modal_${item.id}`" class="modal" @close="clearLogoSelection">
       <div class="modal-box">
         <div class="flex justify-between">
           <h3 class="text-lg font-bold">Edit Payment Method</h3>
@@ -63,6 +63,7 @@
                 <span class="text-xs text-base-content/50">Current logo</span>
               </div>
               <input
+                ref="logoInput"
                 type="file"
                 accept="image/*"
                 class="file-input file-input-bordered w-full"
@@ -115,31 +116,42 @@ const toast = useToast()
 const form = ref({ code: '', name: '', url: '', is_active: true })
 const errors = reactive({ code: '', name: '', url: '' })
 const submitting = ref(false)
+const logoInput = ref(null)
 const logoFile = ref(null)
 const logoPreview = ref(null)
 const existingLogo = ref(null)
 
-const onLogoChange = (e) => {
-  const file = e.target.files?.[0]
-  if (!file) return
-  logoFile.value = file
-  logoPreview.value = URL.createObjectURL(file)
+const clearLogoPreview = () => {
+  if (logoPreview.value) URL.revokeObjectURL(logoPreview.value)
+  logoPreview.value = null
 }
 
-const openModal = async () => {
-  const data = await store.findOne(props.item.id)
-  if (data) {
-    form.value = {
-      code: data.code ?? '',
-      name: data.name ?? '',
-      url: data.url ?? '',
-      is_active: data.is_active ?? true,
-    }
-    existingLogo.value = data.logo ?? null
-    logoFile.value = null
-    logoPreview.value = null
+const clearLogoSelection = () => {
+  clearLogoPreview()
+  logoFile.value = null
+  if (logoInput.value) logoInput.value.value = ''
+}
+
+const onLogoChange = (e) => {
+  clearLogoPreview()
+  logoFile.value = e.target.files?.[0] ?? null
+  if (logoFile.value) logoPreview.value = URL.createObjectURL(logoFile.value)
+}
+
+onBeforeUnmount(clearLogoPreview)
+
+const openModal = () => {
+  const method = props.item
+  form.value = {
+    code: method.code ?? '',
+    name: method.name ?? '',
+    url: method.url ?? '',
+    is_active: method.is_active ?? true,
   }
-  document.getElementById(`edit_paymentmethod_modal_${props.item.id}`).showModal()
+  existingLogo.value = method.logo ?? null
+  Object.assign(errors, { code: '', name: '', url: '' })
+  clearLogoSelection()
+  document.getElementById(`edit_paymentmethod_modal_${method.id}`).showModal()
 }
 
 const handleSubmit = async () => {

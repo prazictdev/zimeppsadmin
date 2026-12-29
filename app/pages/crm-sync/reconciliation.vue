@@ -6,7 +6,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Customer reconciliation</h1>
-        <p class="mt-1 text-sm text-base-content/65">Match ZEPPS companies to CRM customers. Verify each link before requesting opening credits.</p>
+        <p class="mt-1 text-sm text-base-content/65">Verify a CRM customer link to sync its eligible opening credits automatically.</p>
       </div>
       <NuxtLink to="/crm-sync?tab=incoming-credits" class="btn btn-outline btn-sm"><Icon name="lucide:arrow-down-to-line" /> Incoming credits</NuxtLink>
     </header>
@@ -72,11 +72,12 @@
             <p class="font-semibold">{{ company.name }}</p>
             <p class="mt-1 font-mono text-xs">{{ company.regnumber }}</p><p>{{ roles(company) }}</p>
           </div>
-          <div v-if="preview || company.mapping">
-            <p class="mb-1 text-xs text-base-content/60">CRM customer #{{ preview?.customer.id || company.mapping.crm_customer_id }}</p>
-            <p class="font-semibold">{{ preview?.customer.name || company.mapping.crm_name }}</p>
-            <p class="mt-1 font-mono text-xs">{{ preview?.customer.regnumber || company.mapping.crm_regnumber }}</p>
-            <p>{{ preview?.customer.type || company.mapping.crm_customer_type }}</p>
+          <div v-if="reviewCustomer">
+            <p class="mb-1 text-xs text-base-content/60">CRM customer #{{ reviewCustomer.id }}</p>
+            <p class="font-semibold">{{ reviewCustomer.name }}</p>
+            <p class="mt-1 font-mono text-xs">{{ reviewCustomer.regnumber || 'No registration number' }}</p>
+            <p>{{ reviewCustomer.type }}</p>
+            <p v-if="selectedCandidate?.match_reason === 'latest_invoice'" class="mt-1 text-xs text-primary">Recommended by latest invoice</p>
           </div>
         </div>
         <p v-if="verified" class="text-xs text-base-content/60">Verified by user #{{ company.mapping.verified_by }} on {{ new Date(company.mapping.verified_at).toLocaleString() }} · {{ company.mapping.queued_credits }} credits requested</p>
@@ -89,13 +90,13 @@
         <div v-if="error" class="alert alert-error text-sm" role="alert">{{ error }}
           <button class="btn btn-sm" :disabled="busy || saving" @click="refreshReview">Refresh</button>
         </div>
-        <div v-if="busy" class="flex items-center justify-center gap-3 p-10 text-sm"><span class="loading loading-spinner" /> Checking CRM…</div>
+        <div v-if="busy" class="flex items-center justify-center gap-3 p-10 text-sm" role="status"><span class="loading loading-spinner" /> {{ selectedCustomerId ? 'Loading customer preview…' : 'Checking CRM…' }}</div>
         <template v-else-if="preview">
           <div v-if="preview.blocked" class="alert alert-warning text-sm">{{ preview.blocked }}</div>
-          <div v-if="preview.conflicts.length" class="alert alert-warning text-sm">This CRM number also appears on other ZEPPS records. Check {{ preview.conflicts.join(', ') }} before proceeding.</div>
+          <div v-if="preview.conflicts?.length" class="alert alert-warning text-sm">This CRM number also appears on other ZEPPS records. Check {{ preview.conflicts.join(', ') }} before proceeding.</div>
           <section class="rounded-box border border-base-300">
             <h3 class="px-4 pt-4 text-sm font-semibold">Opening credits available for import</h3>
-            <table v-if="preview.balances.length" class="table table-sm mt-2">
+            <table v-if="preview.balances?.length" class="table table-sm mt-2">
               <thead><tr><th>Wallet</th><th>Credits</th><th class="text-right">Remaining balance</th></tr></thead>
               <tbody><tr v-for="b in preview.balances" :key="b.currency+b.type">
                 <td>{{ b.type }}</td><td>{{ b.count }}</td><td class="text-right font-semibold tabular-nums">{{ b.currency }} {{ money(b.amount) }}</td>
@@ -107,29 +108,37 @@
           <p v-if="preview.import_blocked" class="alert alert-warning text-sm">{{ preview.import_blocked }}</p>
           <label v-if="canEdit && company.mapping && !preview.blocked && (!verified || (preview.eligible && !preview.import_blocked))" class="flex items-start gap-3 text-sm">
             <input v-model="confirmed" class="checkbox checkbox-primary checkbox-sm" type="checkbox" :disabled="saving" />
-            <span>{{ verified ? 'I approve importing the listed credits into this ZEPPS wallet.' : 'I verified both records belong to the same organisation. This link is permanent. Verification alone does not move funds.' }}</span>
+            <span>{{ verified ? 'I approve requesting the listed credits again.' : 'I verified both records belong to the same organisation. ZePPs will adopt the CRM registration number and sync eligible opening credits.' }}</span>
           </label>
           <p v-else-if="!company.mapping && !preview.blocked" class="text-sm">Saving this candidate leaves it pending review. The ZEPPS registration number stays unchanged.</p>
         </template>
         <template v-else-if="!company.mapping && !error">
           <p class="text-sm text-base-content/65">{{ candidates.length ? 'Select a candidate to preview its balances.' : 'No suggestions found. Try a shorter name or registration number.' }}</p>
           <div class="divide-y divide-base-200">
-            <button v-for="candidate in candidates" :key="candidate.id" class="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-base-200/60" @click="inspect(candidate.id)">
+            <button v-for="candidate in candidates" :key="candidate.id" type="button" class="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left hover:bg-base-200/60" @click="inspect(candidate.id)">
               <div class="flex-1 text-sm"><p class="font-medium">{{ candidate.name }}</p>
-                <p class="mt-1 text-xs text-base-content/65">{{ candidate.regnumber }} · {{ candidate.type }} · #{{ candidate.id }}</p></div>
-              <span class="text-xs" :class="candidate.role_matches ? 'text-primary' : 'text-base-content/60'">{{ !candidate.role_matches ? 'Role mismatch' : candidate.same_name ? 'Same name' : candidate.same_number ? 'Same number' : 'Possible match' }}</span>
+                <p class="mt-1 text-xs text-base-content/65">{{ candidate.regnumber }} · {{ candidate.type }} · #{{ candidate.id }}</p>
+                <p v-if="candidate.latest_invoice_at" class="mt-1 text-xs text-base-content/65">Latest invoice {{ candidate.latest_invoice_at.slice(0, 10) }}</p>
+              </div>
+              <span v-if="candidate.recommended" class="badge badge-soft badge-success">{{ candidate.match_reason === 'latest_invoice' ? 'Most recent invoice' : 'Recommended' }}</span>
+              <span v-else class="text-xs" :class="candidate.role_matches ? 'text-primary' : 'text-base-content/60'">{{ !candidate.role_matches ? 'Role mismatch' : candidate.same_name ? 'Same name' : candidate.same_number ? 'Same number' : 'Possible match' }}</span>
               <Icon name="lucide:chevron-right" />
             </button>
           </div>
         </template>
         <footer class="flex flex-wrap items-center justify-end gap-2 border-t border-base-200 pt-4">
-          <button v-if="!company.mapping && preview" class="btn btn-ghost btn-sm mr-auto" :disabled="saving" @click="preview = null; error = ''">Back to results</button>
-          <button v-if="company.mapping && !verified && canEdit" class="btn btn-ghost btn-sm mr-auto text-error" :disabled="saving || busy" @click="submit('discard')">Discard match</button>
+          <button v-if="!company.mapping && selectedCustomerId" class="btn btn-ghost btn-sm mr-auto" :disabled="saving || busy" @click="backToCandidates">Back to results</button>
+          <button v-if="company.mapping && !verified && canEdit && company.mapping.previous_zepps_regnumber == null" class="btn btn-ghost btn-sm mr-auto text-error" :disabled="saving || busy" @click="submit('discard')">Discard match</button>
           <button class="btn btn-sm" :disabled="saving" @click="dialog.close()">Close</button>
+          <button v-if="canAutoMatch && (!preview || preview.blocked)"
+            class="btn btn-primary btn-sm" :disabled="saving || busy || !!error" @click="submit('auto_match')">
+            <span v-if="saving" class="loading loading-spinner loading-xs" />
+            Auto-match for review
+          </button>
           <button v-if="canEdit && preview && !preview.blocked && (!verified || (preview.eligible && !preview.import_blocked))" class="btn btn-primary btn-sm"
             :disabled="saving || !!error || (!!company.mapping && !confirmed)" @click="submit(verified ? 'import' : company.mapping ? 'verify' : 'propose')">
             <span v-if="saving" class="loading loading-spinner loading-xs" />
-            {{ verified ? 'Import opening credits' : company.mapping ? 'Verify customer' : 'Save for review' }}
+            {{ verified ? 'Retry credit import' : company.mapping ? 'Verify customer' : 'Save for review' }}
           </button>
         </footer>
       </section>
@@ -147,8 +156,19 @@ const filters = { ALL: 'All', UNMATCHED: 'Unmatched', PENDING_REVIEW: 'Pending r
 const filter = ref('ALL'), search = ref(''), page = ref(1), last = ref(1), total = ref(0)
 const rows = ref([]), loading = ref(false), listError = ref(''), notice = ref('')
 const dialog = ref(null), company = ref(null), candidates = ref([]), preview = ref(null)
+const selectedCustomerId = ref(null)
 const term = ref(''), busy = ref(false), saving = ref(false), error = ref(''), confirmed = ref(false)
 const verified = computed(() => company.value?.mapping?.status === 'VERIFIED')
+const recommended = computed(() => candidates.value.find(candidate => candidate.recommended))
+const selectedCandidate = computed(() => candidates.value.find(candidate => candidate.id === selectedCustomerId.value))
+const canAutoMatch = computed(() => canEdit.value && !company.value?.mapping && !term.value && recommended.value
+  && (selectedCustomerId.value === null || selectedCandidate.value?.recommended) && (!preview.value?.blocked || preview.value.ambiguous))
+const reviewCustomer = computed(() => {
+  const mapping = company.value?.mapping
+  return preview.value?.customer ?? selectedCandidate.value ?? (mapping && {
+    id: mapping.crm_customer_id, name: mapping.crm_name, regnumber: mapping.crm_regnumber, type: mapping.crm_customer_type,
+  })
+})
 const roles = row => row.roles.join(' · ') || 'No account type'
 const money = amount => Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const tone = row => ({ VERIFIED: 'badge-success', PENDING_REVIEW: 'badge-warning' })[row.mapping?.status] || 'badge-ghost'
@@ -183,17 +203,30 @@ function clearReview() {
   company.value = null
   preview.value = null
   candidates.value = []
+  selectedCustomerId.value = null
+  busy.value = false
   term.value = ''
   error.value = ''
   confirmed.value = false
 }
 function refreshReview() {
   if (company.value.mapping) return inspect(company.value.mapping.crm_customer_id)
-  if (preview.value) return inspect(preview.value.customer.id)
+  if (selectedCustomerId.value) return inspect(selectedCustomerId.value)
   return find()
 }
-function find() { return read('candidates', { search: term.value || undefined }) }
-function inspect(id) { return read('preview/' + id) }
+function backToCandidates() {
+  selectedCustomerId.value = null
+  preview.value = null
+  error.value = ''
+}
+function find() {
+  backToCandidates()
+  return read('candidates', { search: term.value || undefined })
+}
+function inspect(id) {
+  selectedCustomerId.value = id
+  return read('preview/' + id)
+}
 async function read(path, query) {
   const id = ++reviewSeq
   busy.value = true
@@ -203,10 +236,15 @@ async function read(path, query) {
   try {
     const { data } = await client(base + '/' + company.value.id + '/' + path, { query })
     if (id !== reviewSeq) return
-    if (path === 'candidates') candidates.value = data
-    else preview.value = data
+    if (path === 'candidates') {
+      candidates.value = data
+    } else if (String(data?.customer?.id) === String(selectedCustomerId.value)) {
+      preview.value = data
+    } else {
+      error.value = 'CRM did not return the selected customer. Refresh to try again.'
+    }
   } catch (e) {
-    if (id === reviewSeq) error.value = e.data?.message || 'CRM is unavailable. Try again later.'
+    if (id === reviewSeq) error.value = e.data?.message || (selectedCustomerId.value ? 'Unable to load the CRM customer preview.' : 'CRM is unavailable. Try again later.')
   } finally { if (id === reviewSeq) busy.value = false }
 }
 async function submit(action) {
@@ -214,8 +252,11 @@ async function submit(action) {
   saving.value = true
   error.value = ''
   try {
+    const customerId = action === 'auto_match'
+      ? recommended.value?.id
+      : preview.value?.customer.id || company.value.mapping?.crm_customer_id
     const { data } = await client(base + '/' + company.value.id, { method: 'POST', body: {
-      action, mapping_id: company.value.mapping?.id, customer_id: preview.value?.customer.id || company.value.mapping?.crm_customer_id,
+      action, mapping_id: company.value.mapping?.id, customer_id: customerId,
       snapshot: preview.value?.snapshot, confirmed: confirmed.value,
     } })
     notice.value = data.message
