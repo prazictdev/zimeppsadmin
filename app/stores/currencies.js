@@ -11,9 +11,9 @@ export const useCurrencyStore = defineStore('currency', () => {
     toast.error({ title: 'CRM reference error', message, position: 'topRight', layout: 2 });
   };
 
-  const fetchAll = async () => {
+  const fetchAll = async (options) => {
     loading.value = true;
-    const { data, error } = await getCurrencies();
+    const { data, error } = await getCurrencies(options);
     if (!error.value) items.value = data.value?.data ?? [];
     else reportError(error, 'Failed to fetch currency references.');
     loading.value = false;

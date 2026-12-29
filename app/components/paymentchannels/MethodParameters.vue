@@ -151,7 +151,7 @@ const form = reactive(emptyForm())
 
 async function openModal() {
   resetForm()
-  await Promise.all([store.fetchParameters(props.item.id), currencies.fetchAll()])
+  await Promise.all([store.fetchParameters(props.item.id), currencies.fetchAll({ lookup: true })])
   document.getElementById(modalId.value)?.showModal()
 }
 

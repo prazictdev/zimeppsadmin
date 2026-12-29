@@ -1,9 +1,9 @@
 export const useCurrencyHelper = () => {
   const client = useSanctumClient();
 
-  const getCurrencies = async () => {
+  const getCurrencies = async ({ lookup = false } = {}) => {
     try {
-      const data = await client('/api/v1/currencies', { method: 'GET' });
+      const data = await client(lookup ? '/api/v1/currencies/list' : '/api/v1/currencies', { method: 'GET' });
       return { data: ref(data), error: ref(null) };
     } catch (err) {
       return { data: ref(null), error: ref(err) };
