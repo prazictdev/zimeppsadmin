@@ -39,9 +39,9 @@
               <tr v-for="(item, i) in filtered" :key="item.id">
                 <td>{{ i + 1 }}</td>
                 <td>{{ item.company?.name ?? '—' }}</td>
-                <td><span class="badge badge-ghost badge-sm">{{ item.sourcetype }}</span></td>
-                <td class="font-mono text-sm">{{ item.source?.referencenumber ?? '—' }}</td>
-                <td>{{ item.source?.transactiondate ? formatDate(item.source.transactiondate) : '—' }}</td>
+                <td><span class="badge badge-ghost badge-sm">{{ sourceLabel(item) }}</span></td>
+                <td class="font-mono text-sm">{{ item.source?.referencenumber ?? (isReservation(item) ? 'CRM credit #' + item.source_id : '—') }}</td>
+                <td>{{ formatDate(item.source?.transactiondate ?? item.credited_at) }}</td>
                 <td>{{ item.currency?.code ?? '—' }}</td>
                 <td class="text-right font-mono">{{ formatAmount(item.source?.amount ?? item.amount, item.currency?.code) }}</td>
                 <td>{{ item.bank_account_type?.name ?? '—' }}</td>
@@ -64,10 +64,15 @@
 const store = useSuspenseStore();
 const search = ref('');
 
+const isReservation = item => item.sourcetype === 'OPENING_BALANCE' && item.source_system === 'PRAZ_CRM'
+const sourceLabel = item => isReservation(item) ? 'Wallet reservation' : item.sourcetype
+
 const filtered = computed(() =>
   store.items.filter(
     (item) =>
       item.company?.name?.toLowerCase().includes(search.value.toLowerCase()) ||
+      item.company?.regnumber?.toLowerCase().includes(search.value.toLowerCase()) ||
+      sourceLabel(item)?.toLowerCase().includes(search.value.toLowerCase()) ||
       item.sourcetype?.toLowerCase().includes(search.value.toLowerCase()) ||
       item.source?.referencenumber?.toLowerCase().includes(search.value.toLowerCase()) ||
       String(item.source_id).includes(search.value),

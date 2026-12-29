@@ -6,9 +6,9 @@
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Customer reconciliation</h1>
-        <p class="mt-1 text-sm text-base-content/65">Verify a CRM customer link to sync its eligible opening credits automatically.</p>
+        <p class="mt-1 text-sm text-base-content/65">Verify the CRM link. Suppliers choose how much to reserve in ZEPPS.</p>
       </div>
-      <NuxtLink to="/crm-sync?tab=incoming-credits" class="btn btn-outline btn-sm"><Icon name="lucide:arrow-down-to-line" /> Incoming credits</NuxtLink>
+      <NuxtLink to="/crm-sync?tab=bank-transactions" class="btn btn-outline btn-sm"><Icon name="lucide:landmark" /> Bank transactions</NuxtLink>
     </header>
     <div v-if="!canAccess" class="alert alert-error" role="alert">CRM access is required.</div>
     <template v-else>
@@ -80,7 +80,10 @@
             <p v-if="selectedCandidate?.match_reason === 'latest_invoice'" class="mt-1 text-xs text-primary">Recommended by latest invoice</p>
           </div>
         </div>
-        <p v-if="verified" class="text-xs text-base-content/60">Verified by user #{{ company.mapping.verified_by }} on {{ new Date(company.mapping.verified_at).toLocaleString() }} · {{ company.mapping.queued_credits }} credits requested</p>
+        <p v-if="verified" class="text-xs text-base-content/60">
+          {{ company.mapping.verified_by_registration_number ? 'Verified by registration number' : 'Verified by user #' + company.mapping.verified_by }}
+          on {{ new Date(company.mapping.verified_at).toLocaleString() }} · {{ company.mapping.queued_credits }} credits requested
+        </p>
         <form v-if="!company.mapping && !preview" class="flex gap-2" @submit.prevent="find">
           <label class="input w-full"><Icon name="lucide:search" />
             <input v-model.trim="term" type="search" minlength="2" aria-label="Search CRM" placeholder="CRM name, customer ID or registration number" />
@@ -93,10 +96,10 @@
         <div v-if="busy" class="flex items-center justify-center gap-3 p-10 text-sm" role="status"><span class="loading loading-spinner" /> {{ selectedCustomerId ? 'Loading customer preview…' : 'Checking CRM…' }}</div>
         <template v-else-if="preview">
           <div v-if="preview.blocked" class="alert alert-warning text-sm">{{ preview.blocked }}</div>
-          <div v-else-if="preview.ambiguous" class="alert alert-warning text-sm">CRM records share this registration number. Confirm the customer ID above. Opening credits will be imported from that record only.</div>
+          <div v-else-if="preview.ambiguous" class="alert alert-warning text-sm">CRM records share this registration number. Confirm the customer ID above. Only balances from that record will be available to reserve.</div>
           <div v-if="preview.conflicts?.length" class="alert alert-warning text-sm">This CRM number also appears on other ZEPPS records. Check {{ preview.conflicts.join(', ') }} before proceeding.</div>
           <section class="rounded-box border border-base-300">
-            <h3 class="px-4 pt-4 text-sm font-semibold">Opening credits available for import</h3>
+            <h3 class="px-4 pt-4 text-sm font-semibold">Available in EGP</h3>
             <table v-if="preview.balances?.length" class="table table-sm mt-2">
               <thead><tr><th>Wallet</th><th>Credits</th><th class="text-right">Remaining balance</th></tr></thead>
               <tbody><tr v-for="b in preview.balances" :key="b.currency+b.type">
@@ -107,9 +110,9 @@
             <p class="border-t border-base-200 p-3 text-xs text-base-content/60">Amounts exclude prior spending, balance-forward entries and credits already sent. {{ preview.excluded }} additional records require review.</p>
           </section>
           <p v-if="preview.import_blocked" class="alert alert-warning text-sm">{{ preview.import_blocked }}</p>
-          <label v-if="canEdit && !preview.blocked && (!verified || (preview.eligible && !preview.import_blocked))" class="flex items-start gap-3 text-sm">
+          <label v-if="canEdit && !preview.blocked && !verified" class="flex items-start gap-3 text-sm">
             <input v-model="confirmed" class="checkbox checkbox-primary checkbox-sm" type="checkbox" :disabled="saving" />
-            <span>{{ verified ? 'I approve requesting the listed credits again.' : 'I verified both records belong to the same organisation. ZePPs will adopt the CRM registration number and sync eligible opening credits.' }}</span>
+            <span>I verified both records belong to the same organisation. ZEPPS will adopt the CRM registration number.</span>
           </label>
         </template>
         <template v-else-if="!company.mapping && !error">
@@ -135,10 +138,10 @@
             <span v-if="saving" class="loading loading-spinner loading-xs" />
             Auto-match for review
           </button>
-          <button v-if="canEdit && preview && !preview.blocked && (!verified || (preview.eligible && !preview.import_blocked))" class="btn btn-primary btn-sm"
-            :disabled="saving || !!error || !confirmed" @click="submit(verified ? 'import' : company.mapping ? 'verify' : 'link')">
+          <button v-if="canEdit && preview && !preview.blocked && !verified" class="btn btn-primary btn-sm"
+            :disabled="saving || !!error || !confirmed" @click="submit(company.mapping ? 'verify' : 'link')">
             <span v-if="saving" class="loading loading-spinner loading-xs" />
-            {{ verified ? 'Retry credit import' : company.mapping ? 'Verify customer' : 'Link selected customer' }}
+            {{ company.mapping ? 'Verify customer' : 'Link selected customer' }}
           </button>
         </footer>
       </section>
@@ -153,7 +156,8 @@ const { canAccess, canEdit } = useCheckPermission('crm-sync')
 const client = useSanctumClient()
 const base = '/api/v1/crm-reconciliation'
 const filters = { ALL: 'All', UNMATCHED: 'Unmatched', PENDING_REVIEW: 'Pending review', VERIFIED: 'Verified' }
-const filter = ref('ALL'), search = ref(''), page = ref(1), last = ref(1), total = ref(0)
+const initialSearch = useRoute().query.search
+const filter = ref('ALL'), search = ref(typeof initialSearch === 'string' ? initialSearch : ''), page = ref(1), last = ref(1), total = ref(0)
 const rows = ref([]), loading = ref(false), listError = ref(''), notice = ref('')
 const dialog = ref(null), company = ref(null), candidates = ref([]), preview = ref(null)
 const selectedCustomerId = ref(null)
@@ -248,7 +252,7 @@ async function read(path, query) {
   } finally { if (id === reviewSeq) busy.value = false }
 }
 async function submit(action) {
-  if (saving.value || !canEdit.value || (['link', 'verify', 'import'].includes(action) && !confirmed.value)) return
+  if (saving.value || !canEdit.value || (['link', 'verify'].includes(action) && !confirmed.value)) return
   saving.value = true
   error.value = ''
   try {

@@ -15,18 +15,6 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  const manualVerify = async (invoiceId, payload = {}) => {
-    try {
-      const data = await client(`/api/v1/pop-verifications/${invoiceId}/manual-verify`, {
-        method: 'POST',
-        body: payload,
-      })
-      return { data: ref(data), error: ref(null) }
-    } catch (err) {
-      return { data: ref(null), error: ref(err) }
-    }
-  }
-
   const claim = async (invoiceId) => {
     try {
       const data = await client(`/api/v1/pop-verifications/${invoiceId}/claim`, { method: 'POST' })
@@ -84,6 +72,12 @@ export const usePopVerificationHelper = () => {
     }
   }
 
+  const reserveCrmWallet = (id, body) => client('/api/v1/pop-verifications/' + id + '/crm-wallet-reservations', {
+    method: 'POST', retry: 0, body,
+  })
+
+  const crmWalletPreview = (invoiceId) => client(`/api/v1/pop-verifications/${invoiceId}/crm-wallet-preview`)
+
   const manualBankSearch = async (invoiceId, q) => {
     try {
       const qs = new URLSearchParams({ q }).toString()
@@ -94,9 +88,9 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  const claimAndSettle = async (invoiceId, payload) => {
+  const claimDeposit = async (invoiceId, payload) => {
     try {
-      const data = await client(`/api/v1/pop-verifications/${invoiceId}/claim-and-settle`, {
+      const data = await client(`/api/v1/pop-verifications/${invoiceId}/claim-deposit`, {
         method: 'POST',
         body: payload,
       })
@@ -118,5 +112,5 @@ export const usePopVerificationHelper = () => {
     }
   }
 
-  return { list, claim, release, manualVerify, cancel, popUrl, history, verificationContext, manualBankSearch, claimAndSettle, receiptFromWallet }
+  return { list, claim, release, cancel, popUrl, history, verificationContext, crmWalletPreview, reserveCrmWallet, manualBankSearch, claimDeposit, receiptFromWallet }
 }

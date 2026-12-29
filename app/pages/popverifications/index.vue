@@ -300,33 +300,45 @@
       <form method="dialog" class="modal-backdrop"><button>Close</button></form>
     </dialog>
 
-    <!-- Verify modal — search + claim + settle -->
-    <dialog id="pop_verify_modal" class="modal grid-cols-1" aria-labelledby="receipt-title" @close="resetProof">
+    <!-- Wallet top-ups and invoice receipt -->
+    <dialog id="pop_verify_modal" class="modal grid-cols-1" aria-labelledby="receipt-title" @close="endReview" @cancel="busy && $event.preventDefault()">
       <div class="flex h-dvh w-full min-w-0 flex-col bg-base-100">
         <div class="flex items-center justify-between gap-3 px-3 pt-3 sm:px-6">
           <div class="min-w-0">
-            <h3 id="receipt-title" class="text-base font-bold sm:text-lg">Receipt invoice from bank transaction</h3>
+            <h3 id="receipt-title" class="text-base font-bold sm:text-lg">Receipt invoice</h3>
             <p class="truncate text-sm text-base-content/70">{{ activeInvoice?.invoice_number }} · {{ activeInvoice?.company?.name }}</p>
           </div>
-          <button class="btn btn-ghost btn-circle shrink-0" aria-label="Close" @click="closeVerify">
+          <button class="btn btn-ghost btn-circle shrink-0" aria-label="Close" :disabled="busy" @click="closeVerify">
             <Icon name="lucide:x" />
           </button>
         </div>
         <div class="tabs tabs-border shrink-0 border-b border-base-300 px-1 sm:px-6" role="tablist" aria-label="Invoice review" @keydown.left.prevent="switchReviewTab" @keydown.right.prevent="switchReviewTab">
-          <button id="receipt-tab" :tabindex="showProof ? -1 : 0" role="tab" aria-controls="receipt-panel" :aria-selected="!showProof" class="tab px-2 sm:px-4" :class="{ 'tab-active text-primary font-bold': !showProof }" @click="showProof = false">Bank transaction</button>
+          <button id="receipt-tab" :tabindex="showProof ? -1 : 0" role="tab" aria-controls="receipt-panel" :aria-selected="!showProof" class="tab px-2 sm:px-4" :class="{ 'tab-active text-primary font-bold': !showProof }" @click="showProof = false">Wallet &amp; bank transaction</button>
           <button id="proof-tab" :tabindex="showProof ? 0 : -1" role="tab" aria-controls="proof-panel" :aria-selected="showProof" class="tab px-2 sm:px-4" :class="{ 'tab-active text-primary font-bold': showProof }" @click="viewProof">Proof of payment</button>
         </div>
         <div v-show="showProof" id="proof-panel" role="tabpanel" aria-labelledby="proof-tab" class="flex min-h-0 flex-1 flex-col bg-base-200">
+          <section class="mx-3 my-3 shrink-0 overflow-hidden rounded-lg border border-base-300 bg-base-100 sm:mx-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 bg-base-200/40 px-3 py-2">
+              <h4 class="text-sm font-bold">Submitted proof of payment</h4>
+              <div v-if="proofUrl && !proofLoading && !proofError" class="flex gap-2">
+                <button class="btn btn-sm btn-ghost" @click="loadProof">Reload</button>
+                <a :href="proofUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm"><Icon name="lucide:external-link" /> Open in new tab</a>
+              </div>
+            </div>
+            <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50"><span class="loading loading-spinner loading-xs" /> Loading proof details…</div>
+            <div v-else class="overflow-x-auto">
+              <table class="table table-xs min-w-[1150px]">
+                <thead><tr><th>Source bank</th><th>Account name</th><th>Account number</th><th>Source reference</th><th>STAN code</th><th class="text-right">Amount</th><th>Payment date</th><th>Submitted at</th><th>Notes</th></tr></thead>
+                <tbody><tr><td>{{ pop?.source_bank || '—' }}</td><td>{{ pop?.account_name || '—' }}</td><td class="font-mono">{{ pop?.account_number || '—' }}</td><td class="font-mono">{{ pop?.source_reference || '—' }}</td><td class="font-mono">{{ pop?.stan_code || '—' }}</td><td class="text-right font-mono font-semibold">{{ pop?.currency?.code || activeInvoice?.currency?.code }} {{ formatAmount(pop?.amount) }}</td><td>{{ formatDate(pop?.payment_date) }}</td><td>{{ formatDate(pop?.created_at) }}</td><td class="max-w-56 truncate" :title="pop?.notes">{{ pop?.notes || '—' }}</td></tr></tbody>
+              </table>
+            </div>
+          </section>
           <div v-if="proofLoading" class="m-auto flex items-center gap-2" role="status"><span class="loading loading-spinner" /> Loading proof…</div>
           <div v-else-if="proofError" class="m-auto p-4 text-center" role="alert">
             <p>{{ proofError }}</p>
             <button class="btn btn-sm mt-3" @click="viewProof">Try again</button>
           </div>
           <template v-else-if="proofUrl">
-            <div class="flex justify-end gap-2 bg-base-100 px-3 py-2 sm:px-6">
-              <button class="btn btn-sm btn-ghost" @click="loadProof">Reload</button>
-              <a :href="proofUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm"><Icon name="lucide:external-link" /> Open in new tab</a>
-            </div>
             <img v-if="/\.(png|jpe?g|webp|gif)(\?|$)/i.test(proofUrl)" :src="proofUrl" alt="Submitted proof of payment" class="min-h-0 w-full flex-1 object-contain" @error="proofError = 'Could not load the proof image.'" />
             <iframe v-else :src="proofUrl" title="Submitted proof of payment" class="min-h-0 w-full flex-1 border-0" referrerpolicy="no-referrer" />
           </template>
@@ -338,28 +350,117 @@
           <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2">
             <div class="flex items-center gap-2">
               <Icon name="lucide:wallet-cards" class="h-4 w-4 text-primary" />
-              <h4 class="text-sm font-bold">Company wallet balances</h4>
+              <h4 class="text-sm font-bold">{{ walletSource === 'ZEPPS' ? 'ZEPPS company wallets' : 'Company wallet balances' }}</h4>
             </div>
-            <span class="text-[0.68rem] text-base-content/45">Unutilised claimed funds</span>
+            <button type="button" class="btn btn-xs btn-ghost" :disabled="contextLoading || busy" @click="refreshBalances()">
+              <Icon name="lucide:refresh-cw" class="size-3.5" /> Refresh
+            </button>
           </div>
           <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50">
             <span class="loading loading-spinner loading-xs" /> Loading balances…
           </div>
           <div v-else-if="contextError" role="alert" class="px-3 py-5 text-center text-sm text-error">
-            Company wallet balances could not be loaded. {{ contextError }}
+            <p>{{ contextError }}</p>
+            <button v-if="canRepick" type="button" class="btn btn-primary btn-sm mt-2" :disabled="!!claimBusyId" @click="repickInvoice">Pick invoice and reload</button>
           </div>
-          <div v-else-if="!wallet.length" class="px-3 py-5 text-center text-xs text-base-content/50">
-            No available wallet balance for this company.
+          <div v-else class="bg-base-200 p-3">
+            <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Available wallet balances">
+              <li v-for="card in walletCards" :key="card.key" class="min-w-0 rounded-xl bg-base-100 p-4">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="break-words text-2xl font-bold tabular-nums">{{ formatAmount(card.cents / 100) }}</p>
+                    <p class="mt-1 text-sm font-medium text-base-content/65">{{ card.currency }} balance</p>
+                  </div>
+                  <span aria-hidden="true" class="grid size-9 shrink-0 place-items-center rounded-field bg-base-200 font-bold text-primary">{{ card.symbol }}</span>
+                </div>
+                <p class="mt-3 border-t border-base-300 pt-3 text-xs uppercase text-base-content/60">{{ card.type }}</p>
+              </li>
+            </ul>
+            <details v-if="wallet.length" class="mt-2 text-xs">
+              <summary class="w-fit cursor-pointer font-medium text-primary">Balance breakdown</summary>
+              <div class="mt-2 overflow-x-auto rounded-lg bg-base-100">
+                <table class="table table-xs">
+                  <thead><tr><th>Account type</th><th>Currency</th><th class="text-right">Deposited</th><th class="text-right">Used</th><th class="text-right">Available</th><th class="text-right">Credits</th></tr></thead>
+                  <tbody>
+                    <tr v-for="(w, i) in wallet" :key="i">
+                      <td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code || '—' }}</td>
+                      <td class="text-right tabular-nums">{{ formatAmount(w.deposited) }}</td>
+                      <td class="text-right tabular-nums">{{ formatAmount(w.used) }}</td>
+                      <td class="text-right font-semibold tabular-nums">{{ formatAmount(w.available) }}</td>
+                      <td class="text-right">{{ w.suspense_count ?? '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
           </div>
-          <div v-else class="overflow-x-auto">
-            <table class="table table-xs min-w-[650px]">
-              <thead><tr><th>Bank account</th><th>Currency</th><th class="text-right">Deposited</th><th class="text-right">Used</th><th class="text-right">Available</th><th class="text-right">Rows</th></tr></thead>
-              <tbody><tr v-for="(w, i) in wallet" :key="i"><td>{{ w.bankaccount_type || '—' }}</td><td>{{ w.currency_code || '—' }}</td><td class="text-right font-mono">{{ formatAmount(w.deposited) }}</td><td class="text-right font-mono text-base-content/60">{{ formatAmount(w.used) }}</td><td class="text-right font-mono font-bold text-success">{{ formatAmount(w.available) }}</td><td class="text-right">{{ w.suspense_count ?? '—' }}</td></tr></tbody>
-            </table>
+          <div
+            v-if="claimFeedback"
+            role="alert"
+            :class="['alert mt-3 alert-soft', claimFeedback.type === 'error' ? 'alert-error' : 'alert-success']"
+          >
+            <Icon :name="claimFeedback.type === 'error' ? 'lucide:circle-alert' : 'lucide:circle-check'" class="h-5 w-5" />
+            <span>{{ claimFeedback.message }}</span>
           </div>
+
           <div v-if="walletReceipting?.eligible" class="flex items-center gap-2 border-t border-base-300 bg-success/5 px-3 py-3 text-sm text-success">
             <Icon name="lucide:circle-check" class="h-4 w-4 shrink-0" />
             <span>{{ walletReceipting.currency }} {{ formatAmount(walletReceipting.available) }} is available in the {{ walletReceipting.account_type }} wallet. You can receipt this invoice directly from the wallet.</span>
+          </div>
+          <div v-if="crmOpening?.status === 'idle'" class="border-t border-base-200 px-3 py-2">
+            <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest)">
+              Top up from EGP
+            </button>
+          </div>
+          <div v-else-if="crmOpening" class="space-y-2 border-t border-base-300 px-3 py-3 text-sm" aria-live="polite">
+            <div class="flex items-center justify-between gap-2">
+              <h5 class="font-semibold">EGP wallet · CRM</h5>
+              <button type="button" class="btn btn-ghost btn-xs" :disabled="busy || crmOpening.status === 'loading'" @click="refreshBalances(true)">
+                <Icon name="lucide:refresh-cw" class="size-3.5" /> Refresh balances
+              </button>
+            </div>
+            <p v-if="reservationNotice" class="rounded-md bg-success/10 p-2 text-success">{{ reservationNotice }}</p>
+            <p v-if="reservationError" role="alert" class="text-error">{{ reservationError }}</p>
+            <p v-if="crmOpening.status === 'loading'">Checking CRM…</p>
+            <p v-else-if="crmOpening.status === 'unavailable'">CRM balances could not be checked. <button class="btn btn-link btn-xs" type="button" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest)">Retry</button></p>
+            <p v-else-if="crmOpening.status === 'unverified'">
+              Verify the CRM customer link to view its opening credits.
+              <NuxtLink v-if="can('can.access.crm-sync')" class="link link-primary" to="/crm-sync/reconciliation">Customer reconciliation</NuxtLink>
+            </p>
+            <p v-else-if="crmOpening.status === 'pending'" class="text-xs">Checking the ZEPPS balance for delivery…</p>
+            <form v-else-if="crmBalance && crmOpening.snapshot" class="space-y-3" @submit.prevent="reserveWallet">
+              <div class="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <p class="text-xs text-base-content/65">Available in EGP · {{ walletReceipting.account_type }}</p>
+                  <p class="mt-1 font-semibold tabular-nums">{{ crmBalance.currency }} {{ formatAmount(crmBalance.amount) }}</p>
+                </div>
+                <label class="text-xs">Top up ZEPPS ({{ crmBalance.currency }})
+                  <input v-model="reserveAmount" class="input input-sm mt-1 w-full" inputmode="decimal" required placeholder="0.00"
+                    :disabled="busy" :aria-invalid="!!reserveAmount && !reserveValid" @input="reserveConfirmed = false">
+                  <span v-if="reserveAmount && !reserveValid" class="mt-1 block text-error">Enter 0.01 to {{ crmBalance.amount }} with up to two decimal places.</span>
+                </label>
+                <div class="rounded-md bg-base-200/60 px-3 py-2">
+                  <p class="text-xs text-base-content/65">Remaining in EGP</p>
+                  <p class="font-semibold tabular-nums">{{ reserveValid ? crmBalance.currency + ' ' + formatAmount((availableCents - reserveCents) / 100) : '—' }}</p>
+                </div>
+              </div>
+              <div v-if="shortfallCents > 0" class="flex flex-wrap items-center gap-2 text-xs">
+                <span>Needed to cover this invoice · {{ crmBalance.currency }} {{ formatAmount(shortfallCents / 100) }}</span>
+                <button v-if="shortfallCents <= availableCents" class="btn btn-link btn-xs" type="button" :disabled="busy"
+                  @click="reserveAmount = (shortfallCents / 100).toFixed(2); reserveConfirmed = false">Use shortfall</button>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <label class="flex items-center gap-2 text-xs">
+                  <input v-model="reserveConfirmed" class="checkbox checkbox-sm checkbox-primary" type="checkbox" :disabled="busy || !reserveValid">
+                  Reserve these funds exclusively for {{ activeInvoice?.company?.name || 'this company' }} in ZEPPS. Receipt separately.
+                </label>
+                <button class="btn btn-primary btn-sm" type="submit" :disabled="busy || !reserveConfirmed || !reserveValid">
+                  Top up {{ reserveValid ? crmBalance.currency + ' ' + formatAmount(reserveCents / 100) : 'from EGP' }}
+                </button>
+              </div>
+            </form>
+            <p v-else-if="crmOpening.status === 'ready'">No EGP funds available for this invoice’s currency and wallet type.</p>
+            <NuxtLink v-if="crmOpening.status === 'ready' && can('can.access.crm-sync')" class="link link-primary" to="/crm-sync?tab=failures">View sync failures</NuxtLink>
           </div>
         </section>
 
@@ -374,26 +475,14 @@
           </div>
         </section>
 
-        <!-- Submitted POP -->
-        <section class="mt-3 overflow-hidden rounded-lg border border-base-300">
-          <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2"><h4 class="text-sm font-bold">Submitted proof of payment</h4><button class="btn btn-ghost btn-xs" @click="viewProof"><Icon name="lucide:file-text" /> View document</button></div>
-          <div v-if="contextLoading" class="flex items-center justify-center gap-2 px-3 py-5 text-xs text-base-content/50"><span class="loading loading-spinner loading-xs" /> Loading proof details…</div>
-          <div v-else class="overflow-x-auto">
-            <table class="table table-xs min-w-[1150px]">
-              <thead><tr><th>Source bank</th><th>Account name</th><th>Account number</th><th>Source reference</th><th>STAN code</th><th class="text-right">Amount</th><th>Payment date</th><th>Submitted at</th><th>Notes</th></tr></thead>
-              <tbody><tr><td>{{ pop?.source_bank || '—' }}</td><td>{{ pop?.account_name || '—' }}</td><td class="font-mono">{{ pop?.account_number || '—' }}</td><td class="font-mono">{{ pop?.source_reference || '—' }}</td><td class="font-mono">{{ pop?.stan_code || '—' }}</td><td class="text-right font-mono font-semibold">{{ pop?.currency?.code || activeInvoice?.currency?.code }} {{ formatAmount(pop?.amount) }}</td><td>{{ formatDate(pop?.payment_date) }}</td><td>{{ formatDate(pop?.created_at) }}</td><td class="max-w-56 truncate" :title="pop?.notes">{{ pop?.notes || '—' }}</td></tr></tbody>
-            </table>
-          </div>
-        </section>
-
         <!-- Officer-initiated search -->
         <div class="mt-3 rounded-lg border border-base-300 p-3">
           <p class="mb-1 flex items-center gap-1 text-sm font-bold">
             <Icon name="lucide:search" class="h-4 w-4" />
-            Search bank transactions
+            Top up from a bank transaction
           </p>
           <p class="mb-2 text-xs text-base-content/55">
-            Enter a description, source reference, statement reference, STAN, or reference number. No search runs automatically.
+            Search by description, reference or STAN. Claiming a deposit adds funds to the wallet. Use Receipt from wallet to pay the invoice separately.
           </p>
           <form class="flex gap-2" @submit.prevent="runManualSearch">
             <input
@@ -492,35 +581,26 @@
           </div>
         </div>
 
-        <div
-          v-if="claimFeedback"
-          role="alert"
-          :class="['alert mt-3 alert-soft', claimFeedback.type === 'error' ? 'alert-error' : 'alert-success']"
-        >
-          <Icon :name="claimFeedback.type === 'error' ? 'lucide:circle-alert' : 'lucide:circle-check'" class="h-5 w-5" />
-          <span>{{ claimFeedback.message }}</span>
+        <div v-if="candidates.length" class="mt-3 flex justify-end">
+          <button class="btn btn-outline btn-primary" :disabled="busy || contextLoading || !selectedBtId || !!contextError" @click="claimDeposit">
+            <span v-if="claimingDeposit" class="loading loading-spinner loading-sm" />
+            <Icon v-else name="lucide:landmark" class="size-4" />
+            Claim &amp; top up wallet
+          </button>
         </div>
 
         <fieldset class="fieldset mt-3">
-          <legend class="fieldset-legend">Notes (optional)</legend>
+          <legend class="fieldset-legend">Receipt notes (optional)</legend>
           <textarea v-model="verifyNotes" rows="2" class="textarea textarea-bordered w-full" placeholder="Internal notes for the audit trail..."></textarea>
         </fieldset>
 
         </div>
-        <div v-show="!showProof" class="flex shrink-0 justify-end gap-2 border-t border-base-300 px-3 py-3 sm:px-6">
+        <div v-show="!showProof" class="flex flex-wrap shrink-0 justify-end gap-2 border-t border-base-300 px-3 py-3 sm:px-6">
           <button class="btn" :disabled="busy" @click="closeVerify">Cancel</button>
-          <button v-if="walletReceipting?.eligible" class="btn btn-primary" :disabled="busy || contextLoading" @click="confirmReceiptFromWallet">
+          <button class="btn btn-primary" :disabled="busy || contextLoading || !walletReceipting?.eligible" @click="confirmReceiptFromWallet">
             <span v-if="walletSettling" class="loading loading-spinner loading-sm" />
-            <Icon v-else name="lucide:wallet-cards" class="h-4 w-4" />
+            <Icon v-else name="lucide:wallet-cards" class="size-4" />
             Receipt from wallet
-          </button>
-          <button
-            class="btn btn-success"
-            :disabled="busy || !selectedBtId"
-            @click="confirmClaimAndSettle"
-          >
-            <span v-if="busy">Receipting...</span>
-            <span v-else><Icon name="lucide:receipt" /> Receipt invoice</span>
           </button>
         </div>
       </div>
@@ -603,10 +683,55 @@ const claimBusyId = ref(null)
 const candidates = ref([])
 const pop = ref(null)
 const wallet = ref([])
+const walletCards = computed(() => {
+  const cards = new Map()
+  function addBalance(type, currency, symbol, available) {
+    const key = type + ':' + currency
+    const card = cards.get(key) ?? { key, type, currency, symbol: '$', cents: 0 }
+    if (symbol) card.symbol = symbol
+    card.cents += toCents(available)
+    cards.set(key, card)
+  }
+
+  for (const type of ['NON-REFUNDABLE', 'REFUNDABLE']) {
+    for (const currency of ['ZiG', 'USD']) addBalance(type, currency, '$', 0)
+  }
+  for (const row of wallet.value) {
+    const type = row.bankaccount_type?.trim().toUpperCase() || 'Other'
+    const code = row.currency_code?.trim().toUpperCase() || '—'
+    addBalance(
+      type.replace(/[-_\s]/g, '') === 'NONREFUNDABLE' ? 'NON-REFUNDABLE' : type,
+      ['ZIG', 'ZWG'].includes(code) ? 'ZiG' : code,
+      row.currency_symbol,
+      row.available,
+    )
+  }
+  return [...cards.values()]
+})
+const crmOpening = ref(null)
+let walletPreviewRequest = 0
 const walletReceipting = ref(null)
+const reserveAmount = ref('')
+const reserveConfirmed = ref(false)
+const reservationNotice = ref('')
+const reservationError = ref('')
+let deliveryTimer
+const crmBalance = computed(() => {
+  const due = walletReceipting.value
+  const type = due?.account_type?.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return crmOpening.value?.balances?.find(row => row.type === type && row.currency.toUpperCase() === due?.currency?.toUpperCase())
+})
+const toCents = value => Math.round(Number(value ?? 0) * 100)
+const shortfallCents = computed(() => Math.max(0, toCents(walletReceipting.value?.remaining) - toCents(walletReceipting.value?.available)))
+const availableCents = computed(() => toCents(crmBalance.value?.amount))
+const reserveCents = computed(() => toCents(reserveAmount.value))
+const reserveValid = computed(() => /^[0-9]{1,12}(\.[0-9]{1,2})?$/.test(reserveAmount.value) && reserveCents.value > 0 && reserveCents.value <= availableCents.value)
 const walletSettling = ref(false)
+const claimingDeposit = ref(false)
 const contextLoading = ref(false)
 const contextError = ref('')
+const canRepick = ref(false)
+const walletSource = ref('')
 const searching = ref(false)
 const hasSearched = ref(false)
 const selectedBtId = ref(null)
@@ -1039,10 +1164,13 @@ const switchReviewTab = () => {
 const openVerify = async (inv) => {
   document.getElementById('receipt-panel').scrollTop = 0
   activeInvoice.value = inv
+  walletSource.value = ''
   verifyNotes.value = ''
   candidates.value = []
   pop.value = inv?.latest_transaction || null // Seed immediately; the context endpoint refreshes the full POP.
   wallet.value = []
+  crmOpening.value = null
+  reservationNotice.value = reservationError.value = ''
   walletReceipting.value = null
   contextError.value = ''
   selectedBtId.value = null
@@ -1050,21 +1178,123 @@ const openVerify = async (inv) => {
   hasSearched.value = false
   claimFeedback.value = null
   document.getElementById('pop_verify_modal').showModal()
+  await refreshBalances()
+}
+
+async function repickInvoice() {
+  const inv = activeInvoice.value
+  const request = walletPreviewRequest
+  await pickInvoice(inv)
+  if (request === walletPreviewRequest) await refreshBalances()
+}
+
+function handleClaimConflict(error) {
+  if ((error?.response?.status ?? error?.status) !== 409) return false
+  const claim = error.data?.data?.claim
+  updateInvoiceClaim(activeInvoice.value.id, claim ?? null)
+  canRepick.value = !claim
+  contextError.value = claim
+    ? (claim.owner?.name || 'Another officer') + ' is working on this invoice.'
+    : 'Your invoice pick has expired. Pick the invoice again to continue.'
+  walletReceipting.value = crmOpening.value = null
+  selectedBtId.value = null
+  return true
+}
+
+async function refreshBalances(checkEgp = false) {
+  clearTimeout(deliveryTimer)
+  const inv = activeInvoice.value
+  const request = ++walletPreviewRequest
+  contextError.value = reservationError.value = ''
+  canRepick.value = false
+  crmOpening.value = walletReceipting.value = null
   contextLoading.value = true
   const { data, error } = await helper.verificationContext(inv.id)
-  if (activeInvoice.value?.id !== inv.id) return
+  if (request !== walletPreviewRequest) return
   contextLoading.value = false
   if (!error.value) {
     const payload = data.value?.data ?? {}
+    updateInvoiceClaim(inv.id, payload.claim)
+    walletSource.value = payload.wallet_source
     pop.value = payload.pop ?? pop.value
     wallet.value = payload.wallet ?? []
     walletReceipting.value = payload.wallet_receipting ?? null
+    if (payload.crm_wallet_preview_enabled) {
+      if (checkEgp) void loadCrmOpening(inv.id, request)
+      else crmOpening.value = { status: 'idle' }
+    }
   } else {
+    if (handleClaimConflict(error.value)) return
     const message = error.value?.data?.message || error.value?.message || 'Verification details could not be loaded.'
     contextError.value = message
     toast.error({ title: 'Unable to load details', message, position: 'topRight', layout: 2 })
   }
 }
+async function loadCrmOpening(invoiceId, request) {
+  reserveAmount.value = ''
+  reserveConfirmed.value = false
+  crmOpening.value = { status: 'loading' }
+  try {
+    const { data } = await helper.crmWalletPreview(invoiceId)
+    if (request === walletPreviewRequest) crmOpening.value = data
+  } catch {
+    if (request === walletPreviewRequest) crmOpening.value = { status: 'unavailable' }
+  }
+}
+function endReview() {
+  ++walletPreviewRequest
+  clearTimeout(deliveryTimer)
+  resetProof()
+}
+
+async function reserveWallet() {
+  if (busy.value || !reserveValid.value || !reserveConfirmed.value) return
+  const request = walletPreviewRequest
+  const invoiceId = activeInvoice.value.id
+  const { currency, type } = crmBalance.value
+  const target = toCents(walletReceipting.value.available) + reserveCents.value
+  const amount = reserveAmount.value
+  const remainder = (availableCents.value - reserveCents.value) / 100
+  busy.value = true
+  reservationNotice.value = reservationError.value = ''
+  try {
+    await helper.reserveCrmWallet(invoiceId, { currency, type, amount, snapshot: crmOpening.value.snapshot, confirmed: true })
+    if (request !== walletPreviewRequest) return
+    selectedBtId.value = null
+    reservationNotice.value = currency + ' ' + formatAmount(amount) + ' reserved for ZEPPS. ' + currency + ' ' + formatAmount(remainder) + ' remains in EGP.'
+    crmOpening.value = { status: 'pending' }
+    void checkDelivery(invoiceId, request, target, 10)
+  } catch (error) {
+    if (request !== walletPreviewRequest) return
+    crmOpening.value = { status: 'refresh' }
+    reservationError.value = [403, 409, 422].includes(error?.status) ? error.data?.message : 'Reservation not confirmed. Check both balances before trying again.'
+  } finally {
+    busy.value = false
+  }
+}
+
+async function checkDelivery(invoiceId, request, target, attempts) {
+  const { data, error } = await helper.verificationContext(invoiceId)
+  if (request !== walletPreviewRequest) return
+  if (!error.value) {
+    updateInvoiceClaim(invoiceId, data.value.data.claim)
+    wallet.value = data.value.data.wallet
+    walletReceipting.value = data.value.data.wallet_receipting
+    if (toCents(walletReceipting.value?.available) >= target) {
+      crmOpening.value = { status: 'delivered' }
+      reservationNotice.value += ' Wallet updated. The invoice remains open.'
+      return
+    }
+  }
+  if (handleClaimConflict(error.value)) return
+  if (attempts > 1 && !error.value) {
+    deliveryTimer = setTimeout(() => checkDelivery(invoiceId, request, target, attempts - 1), 3000)
+  } else {
+    crmOpening.value = { status: 'refresh' }
+    reservationError.value = 'ZEPPS balance update pending. Refresh balances to check delivery before reserving more.'
+  }
+}
+
 const closeVerify = () => document.getElementById('pop_verify_modal').close()
 
 const runManualSearch = async () => {
@@ -1094,29 +1324,30 @@ const openCancel = (inv) => {
 }
 const closeCancel = () => document.getElementById('pop_cancel_modal').close()
 
-const confirmClaimAndSettle = async () => {
-  if (!activeInvoice.value || !selectedBtId.value) return
-  busy.value = true
+const claimDeposit = async () => {
+  if (!activeInvoice.value || !selectedBtId.value || busy.value || contextLoading.value) return
+  busy.value = claimingDeposit.value = true
   claimFeedback.value = null
-  const { data, error } = await helper.claimAndSettle(activeInvoice.value.id, {
-    bank_transaction_id: selectedBtId.value,
-    notes: verifyNotes.value || null,
-  })
-  busy.value = false
-  if (error.value) {
-    const message = error.value?.data?.message || error.value?.message || 'The bank transaction could not be claimed.'
-    toast.error({ title: 'Claim failed', message, position: 'topRight', layout: 2 })
-    if (manualQuery.value.trim().length >= 3) await runManualSearch()
-    claimFeedback.value = { type: 'error', message }
-    return
+  try {
+    const { data, error } = await helper.claimDeposit(activeInvoice.value.id, { bank_transaction_id: selectedBtId.value })
+    selectedBtId.value = null
+    candidates.value = []
+    hasSearched.value = false
+    if (error.value) {
+      if (error.value.data?.data?.claim !== undefined && handleClaimConflict(error.value)) return
+      const message = error.value.data?.message || 'Claim not confirmed. Refresh balances before trying again.'
+      claimFeedback.value = { type: 'error', message }
+      toast.error({ title: 'Claim not confirmed', message, position: 'topRight', layout: 2 })
+    } else {
+      const message = data.value.message
+      claimFeedback.value = { type: 'success', message }
+      toast.success({ title: 'Bank deposit claimed', message, position: 'topRight', layout: 2 })
+    }
+    await refreshBalances()
+    document.getElementById('receipt-panel')?.scrollTo({ top: 0, behavior: 'smooth' })
+  } finally {
+    busy.value = claimingDeposit.value = false
   }
-
-  const message = data.value?.message || 'Bank transaction claimed and invoice settled successfully.'
-  claimFeedback.value = { type: 'success', message }
-  toast.success({ title: 'Claim successful', message, position: 'topRight', layout: 2 })
-  refreshMyTasks()
-  closeVerify()
-  await fetchList(meta.value.current_page)
 }
 
 const confirmReceiptFromWallet = async () => {
@@ -1129,6 +1360,7 @@ const confirmReceiptFromWallet = async () => {
   walletSettling.value = false
 
   if (error.value) {
+    if (handleClaimConflict(error.value)) return
     const message = error.value?.data?.message || error.value?.message || 'The invoice could not be receipted from the wallet.'
     claimFeedback.value = { type: 'error', message }
     toast.error({ title: 'Wallet receipting failed', message, position: 'topRight', layout: 2 })
@@ -1194,6 +1426,7 @@ watch(() => route.query.invoice, async (invoiceNumber) => {
 })
 
 onBeforeUnmount(() => {
+  endReview()
   if (searchTimer) clearTimeout(searchTimer)
   if (clockTimer) clearInterval(clockTimer)
 })
