@@ -34,23 +34,24 @@
             <strong class="text-xl tabular-nums">{{ integer(approvalBreakdown.total) }}</strong>
           </div>
         </header>
-        <div class="space-y-4 px-4 py-4">
-          <div v-if="approvalBreakdown.total > 0" class="flex h-2 overflow-hidden rounded-full bg-base-200" aria-hidden="true">
-            <span v-for="item in approvalItems" :key="item.key" :class="item.accent" :style="{ width: `${item.percentage}%` }"></span>
+        <div v-if="approvalBreakdown.total > 0" class="mx-auto flex max-w-2xl flex-col items-center gap-5 px-5 py-5 sm:flex-row sm:gap-12">
+          <div class="relative size-40 shrink-0" aria-hidden="true">
+            <Pie :data="approvalChart" :options="approvalChartOptions" />
           </div>
-          <dl class="grid gap-3 sm:auto-cols-fr sm:grid-flow-col">
-            <div v-for="item in approvalItems" :key="item.key" class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-base-200 px-3 py-2.5">
-              <dt class="flex items-center gap-2 text-xs font-medium">
-                <span :class="item.accent" class="h-2 w-2 shrink-0 rounded-full" aria-hidden="true"></span>{{ item.label }}
+          <dl class="w-full min-w-0 divide-y divide-base-200">
+            <div v-for="item in approvalItems" :key="item.key" class="flex items-center justify-between gap-3 py-3">
+              <dt class="flex items-center gap-2 text-sm font-medium">
+                <span class="size-3 shrink-0 rounded-full" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>
+                {{ item.label }}
               </dt>
-              <dd class="flex shrink-0 items-baseline gap-2 tabular-nums">
-                <strong class="text-base">{{ integer(item.count) }}</strong>
-                <span class="text-xs text-base-content/65">{{ formatPercentage(item.percentage) }}</span>
+              <dd class="flex shrink-0 items-baseline gap-3 tabular-nums">
+                <span class="text-sm text-base-content/65">{{ integer(item.count) }}</span>
+                <strong class="w-16 text-right text-base">{{ formatPercentage(item.percentage) }}</strong>
               </dd>
             </div>
           </dl>
-          <p v-if="approvalBreakdown.unrecorded?.count" class="text-[11px] text-base-content/60">Some older approvals have no recorded method.</p>
         </div>
+        <p v-else class="px-4 py-8 text-center text-sm text-base-content/60">No approved registrations in this session.</p>
       </article>
 
       <div class="grid gap-3 xl:grid-cols-12">
@@ -104,7 +105,7 @@
 </template>
 
 <script setup>
-import { Bar, Doughnut } from 'vue-chartjs'
+import { Bar, Doughnut, Pie } from 'vue-chartjs'
 import { ArcElement, BarElement, CategoryScale, Chart as ChartJS, Legend, LinearScale, Tooltip } from 'chart.js'
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Legend, Tooltip)
@@ -122,13 +123,29 @@ let refreshTimer
 const colors = { green: '#126B45', blue: '#247BA0', amber: '#D89414', red: '#C7444E', purple: '#7656A8', teal: '#4E8D7C' }
 const pipeline = computed(() => analytics.value.registration_pipeline ?? {})
 const approvalBreakdown = computed(() => analytics.value.registration_approval_breakdown ?? null)
-const approvalItems = computed(() => [
-  { key: 'manual', label: 'Approved manually', accent: 'bg-[#247BA0]', ...approvalBreakdown.value?.manual },
-  { key: 'automatic', label: 'Approved automatically', accent: 'bg-[#126B45]', ...approvalBreakdown.value?.automatic },
-  ...(approvalBreakdown.value?.unrecorded?.count > 0 ? [
-    { key: 'unrecorded', label: 'Method unrecorded', accent: 'bg-base-content/35', ...approvalBreakdown.value.unrecorded },
-  ] : []),
-])
+const approvalItems = computed(() => {
+  const total = Number(approvalBreakdown.value?.total ?? 0)
+  const automatic = Number(approvalBreakdown.value?.automatic?.count ?? 0)
+  const manual = total - automatic
+  return [
+    { key: 'manual', label: 'Approved manually', color: colors.blue, count: manual },
+    { key: 'automatic', label: 'Approved automatically', color: colors.green, count: automatic },
+  ].map(item => ({ ...item, percentage: total ? item.count / total * 100 : 0 }))
+})
+const approvalChart = computed(() => ({
+  labels: approvalItems.value.map(item => item.label),
+  datasets: [{
+    data: approvalItems.value.map(item => item.count),
+    backgroundColor: approvalItems.value.map(item => item.color),
+    borderWidth: 2,
+    borderColor: '#fff',
+  }],
+}))
+const approvalChartOptions = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+}
 const categories = computed(() => analytics.value.registrations_by_category_status ?? [])
 const countries = computed(() => analytics.value.companies_by_country ?? analytics.value.registrations_by_country ?? [])
 const specialInterestGroups = computed(() => analytics.value.companies_by_special_interest_group ?? [])

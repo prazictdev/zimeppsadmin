@@ -28,7 +28,7 @@ test('approval breakdown compiles and consumes the totals for the selected sessi
     unrecorded: { count: 0, percentage: 0 },
   }
   const state = runInNewContext(`${descriptor.scriptSetup.content.replace(/^import .*$/gm, '')}
-    ;({ load, approvalBreakdown, approvalItems, formatPercentage })`, {
+    ;({ load, approvalBreakdown, approvalItems, approvalChart, formatPercentage })`, {
     ref, computed,
     ChartJS: { register: noOp },
     ArcElement: {}, BarElement: {}, CategoryScale: {}, LinearScale: {}, Legend: {}, Tooltip: {},
@@ -52,7 +52,12 @@ test('approval breakdown compiles and consumes the totals for the selected sessi
     new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(0.667))
   assert.equal(state.approvalItems.value.some(item => item.key === 'unrecorded'), false)
 
-  breakdown = { ...breakdown, total: 4, unrecorded: { count: 1, percentage: 25 } }
+  breakdown = { total: 24, automatic: { count: 11 }, manual: { count: 0 }, unrecorded: { count: 13 } }
   await state.load()
-  assert.equal(state.approvalItems.value.find(item => item.key === 'unrecorded').count, 1)
+  assert.deepEqual(Array.from(state.approvalChart.value.datasets[0].data), [13, 11])
+  assert.deepEqual(Array.from(state.approvalItems.value, item => item.percentage.toFixed(1)), ['54.2', '45.8'])
+  assert.match(template.code, /approvalChartOptions/)
+  breakdown = { total: 0, automatic: { count: 0 }, manual: { count: 0 } }
+  await state.load()
+  assert.ok(state.approvalItems.value.every(item => item.percentage === 0))
 })
