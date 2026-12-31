@@ -17,6 +17,10 @@
 
     <div class="flex flex-none items-center gap-2">
       <TaskBell />
+      <NuxtLink to="/helpdesk" aria-label="Help &amp; Support" title="Help &amp; Support" class="btn btn-sm btn-ghost gap-1.5 px-2" active-class="bg-primary/10 text-primary">
+        <Icon name="lucide:circle-help" class="size-4" />
+        <span class="hidden xl:inline">Help &amp; Support</span>
+      </NuxtLink>
       <NotificationBell />
       <div class="dropdown dropdown-end">
         <label tabindex="0" class="btn btn-ghost gap-3 px-2 normal-case">
