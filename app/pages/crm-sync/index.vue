@@ -3,9 +3,9 @@
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <h1 class="text-2xl font-semibold">CRM synchronization</h1>
-        <p class="mt-1 text-sm text-base-content/60">Track transfers between ZEPPS and PRAZ CRM.</p>
+        <p class="mt-1 text-sm text-base-content/60">{{ monitor?.crm_primary ? 'CRM processes payments. ZEPPS sends verified outage payments to CRM after recovery.' : 'Track transfers between ZEPPS and PRAZ CRM.' }}</p>
       </div>
-      <div v-if="canAccess" class="flex flex-wrap gap-2">
+      <div v-if="canAccess && resource !== 'cutover-readiness'" class="flex flex-wrap gap-2">
         <NuxtLink to="/crm-sync/reconciliation" class="btn btn-sm btn-primary"><Icon name="lucide:link-2" /> Reconcile customers</NuxtLink>
         <button type="button" class="btn btn-sm btn-outline self-start" :disabled="loading" @click="load()">
           <Icon name="lucide:refresh-cw" class="h-4 w-4" :class="{ 'animate-spin': loading }" /> Refresh
@@ -15,7 +15,7 @@
 
     <div v-if="!canAccess" class="alert alert-error" role="alert">You do not have permission to view CRM synchronization records.</div>
     <template v-else>
-      <section v-if="monitor" aria-label="Background services" class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-base-300 bg-base-100 px-5 py-4">
+      <section v-if="monitor && resource !== 'cutover-readiness'" aria-label="Background services" class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-xl border border-base-300 bg-base-100 px-5 py-4">
         <div class="flex items-center gap-3">
           <Icon name="lucide:refresh-cw" class="size-5 text-primary" />
           <div>
@@ -44,6 +44,8 @@
             <span v-if="tab.key === 'failures' && monitor" class="badge badge-sm" :class="monitor.failures ? 'badge-error badge-soft' : 'badge-ghost'">{{ monitor.failures }}</span>
           </button>
         </nav>
+        <CutoverReadiness v-if="resource === 'cutover-readiness'" @inspect="switchTab" />
+        <template v-else>
         <div class="flex flex-col gap-3 border-b border-base-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 class="font-semibold">{{ activeTab.label }}</h2>
@@ -52,12 +54,12 @@
           <form class="flex items-center gap-2" @submit.prevent="searchRecords">
             <label class="input input-sm w-full sm:w-64">
               <Icon name="lucide:search" class="h-4 w-4 text-base-content/50" />
-              <input v-model="search" type="search" :placeholder="resource === 'wallet-reservations' ? 'Company, number or user' : resource === 'customers' ? 'Search either name or number' : 'Search records'" aria-label="Search synchronization records" />
+              <input v-model="search" type="search" :placeholder="resource === 'wallet-reconciliation' ? 'Company, reference or ID' : resource === 'wallet-reservations' ? 'Company, number or user' : resource === 'customers' ? 'Search either name or number' : 'Search records'" aria-label="Search synchronization records" />
             </label>
             <button type="submit" class="btn btn-sm btn-primary" :disabled="loading">Search</button>
           </form>
         </div>
-        <div v-if="['invoices', 'customers', 'bank-transactions', 'suspenses'].includes(resource)" role="group" :aria-label="resource === 'suspenses' ? 'Filter by utilization status' : resource === 'bank-transactions' ? 'Filter by wallet credit status' : 'Filter by sync status'" class="flex flex-wrap gap-2 border-b border-base-200 px-5 py-3">
+        <div v-if="['invoices', 'customers', 'bank-transactions', 'suspenses', 'wallet-reconciliation'].includes(resource)" role="group" :aria-label="resource === 'suspenses' ? 'Filter by utilization status' : resource === 'bank-transactions' ? 'Filter by wallet credit status' : 'Filter by sync status'" class="flex flex-wrap gap-2 border-b border-base-200 px-5 py-3">
           <button v-if="reservationId" type="button" class="btn btn-sm rounded-full btn-outline btn-primary" @click="switchTab('suspenses')" title="Show all suspenses">
             Reservation #{{ reservationId }} <Icon name="lucide:x" class="size-3" />
           </button>
@@ -65,7 +67,7 @@
             class="btn btn-sm gap-2 rounded-full border shadow-none"
             :class="statusFilter === filter.key ? 'border-primary bg-primary/10 text-primary' : 'border-base-300 bg-base-100 hover:bg-base-200'"
             :aria-pressed="statusFilter === filter.key" @click="filterStatus(filter.key)">
-            <span v-if="filter.key" class="size-2 rounded-full" :class="['failed', 'cancelled'].includes(filter.key) ? 'bg-error' : ['synced', 'credited', 'utilized'].includes(filter.key) ? 'bg-success' : filter.key === 'partially_utilized' ? 'bg-info' : 'bg-warning'" />
+            <span v-if="filter.key" class="size-2 rounded-full" :class="['failed', 'cancelled', 'overcredited'].includes(filter.key) ? 'bg-error' : ['synced', 'credited', 'utilized', 'balanced'].includes(filter.key) ? 'bg-success' : ['partially_utilized', 'pending'].includes(filter.key) ? 'bg-info' : 'bg-warning'" />
             {{ filter.label }}
             <span class="font-semibold tabular-nums">{{ filter.count?.toLocaleString() ?? '—' }}</span>
           </button>
@@ -97,17 +99,100 @@
               <p class="mt-1 text-xs text-base-content/70">Updated {{ dateLabel(row.updated_at, true) }}<span v-if="row.steps[0].attempts != null"> · Attempts {{ row.steps[0].attempts }}</span></p>
             </div>
             <div class="flex gap-2 pl-6 md:pl-0">
+              <template v-if="row.target">
+                <div v-if="row.target.resource === 'customers'" class="max-w-64 space-y-1">
+                  <button class="btn btn-sm btn-outline" :disabled="!!checking[row.id]" @click="checkCustomer(row)">{{ checking[row.id] ? 'Checking…' : 'Check CRM' }}</button>
+                  <button v-if="canEdit && liveMatches[row.id]?.eligible && liveMatches[row.id]?.local === row.reference" class="btn btn-primary btn-sm" @click="reconcileCustomer({ ...row, live: true, crm_regnumber: liveMatches[row.id].regnumber, reconcile_customer_id: liveMatches[row.id].customer_id })">Reconcile</button>
+                  <p class="text-xs" v-if="liveMatches[row.id]?.local === row.reference">{{ liveMatches[row.id].reason || liveMatches[row.id].regnumber }}</p>
+                </div>
+                <ReservationCrmCheck v-else-if="row.target.resource === 'wallet-reservations'" :reservation-id="row.target.id" />
+                <CrmRecordCheck v-else :key="row.target.resource + row.target.id" :resource="row.target.resource" :record-id="row.target.id" :number="row.reference" :can-edit="canEdit" @reconciled="recordReconciled" />
+              </template>
               <button class="btn btn-sm btn-ghost" @click="openDetails(row)">Details</button>
-              <button v-if="canEdit && row.steps[0].can_retry" class="btn btn-sm btn-outline btn-primary" :disabled="!!retrying" @click="retryRow(row)">
+              <button v-if="!row.target && canEdit && row.steps[0].can_retry" class="btn btn-sm btn-outline btn-primary" :disabled="!!retrying" @click="retryRow(row)">
                 <Icon name="lucide:rotate-cw" /> Retry
               </button>
             </div>
           </li>
         </ul>
+        <div v-else-if="resource === 'wallet-reconciliation'">
+          <p class="flex items-center gap-2 border-b border-base-200 bg-base-200/40 px-5 py-3 text-xs text-base-content/75">
+            <Icon name="lucide:calculator" class="size-4 shrink-0" />
+            Variance = original deposit − EGP utilized − ZEPPS credited − available in CRM. ZEPPS credits include funds already spent.
+            <button type="button" class="btn btn-sm btn-outline ml-auto" :disabled="loading" @click="load()">Check CRM</button>
+          </p>
+          <div class="overflow-x-auto">
+            <table class="table table-sm">
+              <thead class="bg-base-200/30">
+                <tr>
+                  <th>Company &amp; deposit</th><th class="text-right">Original deposit</th><th class="text-right">EGP utilized</th>
+                  <th class="text-right">ZEPPS credited</th><th class="text-right">Available in CRM</th>
+                  <th class="text-right">Variance</th><th>Status</th><th class="text-right">Details</th>
+                </tr>
+              </thead>
+              <tbody v-for="row in rows" :key="row.id" class="border-b border-base-200">
+                <tr :class="{ 'bg-error/5': row.status === 'overcredited' }">
+                  <td class="min-w-52 py-3">
+                    <p class="font-semibold">{{ row.company || 'Unlinked company' }}</p>
+                    <p class="text-xs text-base-content/65">{{ row.regnumber }} · {{ row.reference || 'Suspense #' + row.id }}</p>
+                  </td>
+                  <td v-for="field in ['amount', 'egp_used', 'credited', 'available', 'variance']" :key="field"
+                    class="whitespace-nowrap text-right tabular-nums" :class="{ 'font-semibold': field === 'variance', 'text-error': field === 'variance' && row.status === 'overcredited' }">
+                    {{ amountLabel(row, field) }}
+                  </td>
+                  <td><span class="badge badge-sm badge-soft whitespace-nowrap" :class="reconciliationStates[row.status].color">{{ reconciliationStates[row.status].label }}</span>
+                    <p v-if="row.status === 'overcredited' && Number(row.excess) > 0" class="mt-1 text-xs font-semibold text-error">{{ amountLabel(row, 'excess') }} excess</p>
+                  </td>
+                  <td class="text-right">
+                    <button class="btn btn-ghost btn-sm" type="button" :aria-expanded="expandedDeposit === row.id"
+                      :aria-label="'Show ledger details for ' + (row.reference || row.id)" @click="expandedDeposit = expandedDeposit === row.id ? null : row.id">
+                      {{ expandedDeposit === row.id ? 'Hide' : 'View' }}<Icon name="lucide:chevron-down" class="size-4" :class="{ 'rotate-180': expandedDeposit === row.id }" />
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="expandedDeposit === row.id">
+                  <td colspan="8" class="bg-base-200/30 p-5">
+                    <p v-for="issue in row.issues" :key="issue" class="mb-2 flex items-center gap-2 font-medium">
+                      <Icon name="lucide:info" class="size-4" />{{ issue }}
+                    </p>
+                    <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs">
+                      <span v-if="row.bank_id">Bank transaction #{{ row.bank_id }}</span>
+                      <span v-if="row.parts.length">CRM suspense #{{ row.id }}</span>
+                      <span v-if="row.spent != null">ZEPPS utilized {{ amountLabel(row, 'spent') }}</span>
+                      <span v-if="Number(row.primary_used) > 0">Processed directly in CRM {{ amountLabel(row, 'primary_used') }}</span>
+                      <span v-if="row.mirrored != null">Recorded in CRM {{ amountLabel(row, 'mirrored') }}</span>
+                    </div>
+                    <div class="mt-3 grid gap-4 md:grid-cols-2">
+                      <div>
+                        <h3 class="mb-1 font-semibold">CRM ownership</h3>
+                        <p v-if="!row.parts.length">No linked deposit</p>
+                        <div v-for="part in row.parts" :key="part.id" class="py-1">
+                          #{{ part.id }} · {{ part.owner }} · {{ amountLabel({ ...part, currency: row.currency }) }}
+                          <span class="text-xs text-base-content/65"> · EGP used {{ amountLabel({ ...part, currency: row.currency }, 'egp_used') }}</span>
+                          <p class="font-mono text-xs text-base-content/65">{{ part.uuid }}</p>
+                        </div>
+                      </div>
+                      <div>
+                        <h3 class="mb-1 font-semibold">ZEPPS wallet entries</h3>
+                        <p v-if="!row.entries.length">No wallet credit posted</p>
+                        <div v-for="entry in row.entries" :key="entry.id" class="py-1">
+                          #{{ entry.id }} · {{ entry.source }} · {{ amountLabel(entry) }}
+                          <p class="text-xs text-base-content/65">{{ entry.company }} · {{ entry.regnumber }}</p>
+                          <CrmRecordCheck resource="suspenses" :record-id="entry.id" :number="'suspense #' + entry.id" :can-edit="canEdit && row.status !== 'overcredited'" @reconciled="recordReconciled" />
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div v-else-if="resource === 'wallet-reservations'" class="overflow-x-auto">
           <table class="table table-sm min-w-4xl">
             <thead><tr>
-              <th>Company</th><th class="text-right">Amount reserved</th><th>Reserved by</th><th>Date requested</th><th>Sync status</th><th>Failure reason</th><th class="text-right">Actions</th>
+              <th>Company</th><th class="text-right">Amount reserved</th><th>Reserved by</th><th>Date requested</th><th>ZEPPS status</th><th>Live CRM check</th><th>Failure reason</th><th class="text-right">Actions</th>
             </tr></thead>
             <tbody>
               <tr v-for="row in rows" :key="row.id">
@@ -129,13 +214,18 @@
                   <p v-if="row.overlapping_requests?.length" class="mt-1 text-xs font-medium text-warning-content bg-warning/20 rounded px-1">Shares a deposit with #{{ row.overlapping_requests.join(', #') }}</p>
                   <p v-if="row.total > 1" class="mt-1 text-xs text-base-content/60">{{ row.synced }} of {{ row.total }} credits synced</p>
                 </td>
+                <td class="align-middle">
+                  <ReservationCrmCheck :key="[row.id, row.sync_status, row.synced].join('-')" :reservation-id="row.id"
+                    @missing="missingReservations[row.id] = $event ? row.sync_status : null" />
+                </td>
                 <td class="max-w-xs text-xs">
-                  <p v-if="row.failure_reason" class="min-w-48 break-words" :class="row.sync_status === 'FAILED' ? 'text-error' : 'text-base-content/80'">{{ row.failure_reason }}</p>
+                  <p v-if="missingLocallyRemovable(row)" class="min-w-36">No credit posted. Review the request before removing it locally.</p>
+                  <p v-else-if="row.failure_reason" class="min-w-48 break-words" :class="row.sync_status === 'FAILED' ? 'text-error' : 'text-base-content/80'">{{ row.failure_reason }}</p>
                   <span v-else class="text-base-content/40">—</span>
                 </td>
                 <td class="text-right">
                   <button v-if="row.synced" type="button" class="btn btn-link btn-sm whitespace-nowrap" @click="switchTab('suspenses', row.id)">View suspenses</button>
-                  <button v-if="canEdit && (row.sync_status === 'FAILED' || (row.sync_status === 'UNCONFIRMED' && !row.overlapping_requests?.length))" type="button"
+                  <button v-if="canEdit && !missingLocallyRemovable(row) && (row.sync_status === 'FAILED' || (row.sync_status === 'UNCONFIRMED' && !row.overlapping_requests?.length))" type="button"
                     class="btn btn-sm btn-outline btn-primary" :disabled="!!retrying"
                     :aria-label="'Retry wallet reservation for ' + row.company"
                     @click="retryStep({ kind: 'wallet-reservation', id: row.id, can_retry: true })">
@@ -145,7 +235,7 @@
                   <button v-if="canEdit && !row.synced && ['PENDING', 'UNCONFIRMED', 'FAILED', 'CANCELLING'].includes(row.sync_status)"
                     type="button" class="btn btn-sm btn-ghost text-error whitespace-nowrap" :disabled="!!retrying" @click="openRemoval(row)">
                     <Icon name="lucide:trash-2" class="size-4" />
-                    {{ row.sync_status === 'CANCELLING' ? 'Retry removal' : 'Remove and start again' }}
+                    {{ missingLocallyRemovable(row) ? 'Remove from ZEPPS' : row.sync_status === 'CANCELLING' ? 'Retry removal' : 'Remove and start again' }}
                   </button>
                 </td>
               </tr>
@@ -163,7 +253,7 @@
               <th class="text-right">Action</th>
             </tr></thead>
             <tbody>
-              <tr v-for="row in rows" :key="row.id" class="hover:bg-base-200/40">
+              <tr v-for="row in customerRows" :key="row.id" class="hover:bg-base-200/40">
                 <th scope="row" class="py-3 font-medium wrap-anywhere">{{ row.customer }}</th>
                 <td class="wrap-anywhere">{{ row.crm_name || '—' }}</td>
                 <td class="font-mono text-xs">
@@ -174,10 +264,15 @@
                   <span class="badge badge-sm whitespace-nowrap" :class="tone(row.sync_status)">{{ label(row.sync_status) }}</span>
                   <p v-if="row.steps[0].synced_at" class="mt-1 whitespace-nowrap text-xs text-base-content/60" title="Last successful sync">{{ dateLabel(row.steps[0].synced_at, true) }}</p>
                 </td>
-                <td class="max-w-xs wrap-anywhere" :class="row.sync_status === 'FAILED' ? 'text-error' : 'text-base-content/75'">{{ row.comment }}</td>
+                <td class="max-w-xs wrap-anywhere" aria-live="polite" :class="row.live ? 'text-primary' : row.sync_status === 'FAILED' ? 'text-error' : 'text-base-content/75'">{{ row.comment }}</td>
                 <td>
                   <div class="flex justify-end gap-1">
                     <button type="button" class="btn btn-sm btn-ghost" @click="openDetails(row)">Details</button>
+                    <button type="button" class="btn btn-sm btn-outline whitespace-nowrap"
+                      :disabled="!!checking[row.id] || !!reconciling" @click="checkCustomer(row)">
+                      <span v-if="checking[row.id]" class="loading loading-spinner loading-xs" />
+                      {{ checking[row.id] ? 'Checking…' : 'Check CRM' }}
+                    </button>
                     <button v-if="canEdit && row.reconcile_customer_id" type="button" class="btn btn-sm btn-primary"
                       :disabled="!!reconciling || !!retrying" :title="'Update ZEPPS to ' + row.crm_regnumber"
                       @click="reconcileCustomer(row)">
@@ -196,7 +291,7 @@
           <table class="table table-sm min-w-4xl">
             <thead><tr class="bg-base-200/50 text-xs">
               <th>Reference</th><th>Date</th><th class="text-right">Amount</th><th>Claim status</th>
-              <th>CRM customer</th><th>Customer on ZEPPS?</th><th>Wallet credit</th><th class="text-right">Action</th>
+              <th>CRM customer</th><th>Customer on ZEPPS?</th><th>Wallet credit</th><th>Live CRM status</th><th class="text-right">Action</th>
             </tr></thead>
             <tbody>
               <tr v-for="row in rows" :key="rowKey(row)" class="hover:bg-base-200/40">
@@ -216,6 +311,7 @@
                   <span v-else class="badge badge-sm badge-soft badge-warning">Review match</span>
                 </td>
                 <td><span class="badge badge-sm whitespace-nowrap" :class="tone(row.credit_status || row.sync_status)">{{ row.credit_status === 'CREDITED' ? 'Credited' : label(row.credit_status || row.sync_status) }}</span></td>
+                <td><CrmRecordCheck :key="row.bank_id || row.id" resource="bank-transactions" :record-id="row.bank_id || row.id" :number="row.reference" :can-edit="canEdit" @reconciled="recordReconciled" /></td>
                 <td class="text-right"><button type="button" class="btn btn-sm btn-ghost" @click="openDetails(row)">Details</button></td>
               </tr>
             </tbody>
@@ -231,6 +327,7 @@
               </template>
               <th>{{ resource === 'online-payments' ? 'Payment status' : 'Record status' }}</th><th>{{ resource === 'suspenses' ? 'Credit sync' : 'CRM sync' }}</th>
               <th v-if="resource === 'suspenses'" class="whitespace-nowrap">Utilization sync</th>
+              <th>Live CRM status</th>
               <th class="text-right">Actions</th>
             </tr></thead>
             <tbody>
@@ -263,10 +360,12 @@
                   <p v-if="resource === 'online-payments' && row.sync_status === 'SYNCED' && row.steps[0].synced_at" class="mt-1 whitespace-nowrap text-xs text-base-content/60">{{ dateLabel(row.steps[0].synced_at, true) }}</p>
                   <button v-if="['FAILED', 'AWAITING_MATCH'].includes(row.sync_status)" class="mt-1 block max-w-56 truncate text-left text-xs text-error hover:underline" @click="openDetails(row)">{{ row.steps.find(step => step.status === row.sync_status)?.message || 'View failure' }}</button>
                 </td>
+                <td>
+                  <CrmRecordCheck :key="[resource, row.id, row.record_status, row.sync_status].join('-')" :resource="resource" :record-id="row.id" :number="row.reference" :can-edit="canEdit" @reconciled="recordReconciled" />
+                </td>
                 <td class="text-right">
                   <div class="flex justify-end gap-1">
                     <button type="button" class="btn btn-sm btn-square btn-ghost" title="View synchronization details" aria-label="View synchronization details" @click="openDetails(row)"><Icon name="lucide:eye" class="h-4 w-4" /></button>
-                    <button v-if="canEdit && retryable(row).length" type="button" class="btn btn-sm btn-square btn-ghost text-primary" title="Retry synchronization" aria-label="Retry synchronization" :disabled="!!retrying" @click="retryRow(row)"><Icon name="lucide:refresh-cw" class="h-4 w-4" /></button>
                   </div>
                 </td>
               </tr>
@@ -277,6 +376,7 @@
           <p class="text-base-content/60">{{ pagination.total }} records · Page {{ page }} of {{ pagination.last_page }}</p>
           <div class="join"><button class="join-item btn btn-sm" :disabled="page <= 1 || loading" @click="changePage(page - 1)">Previous</button><button class="join-item btn btn-sm" :disabled="page >= pagination.last_page || loading" @click="changePage(page + 1)">Next</button></div>
         </div>
+        </template>
       </section>
     </template>
 
@@ -293,16 +393,17 @@
               <span>{{ item.type === 'REFUNDABLE' ? 'Refundable' : 'Non-refundable' }}</span><strong>{{ amountLabel(item) }}</strong>
             </li>
           </ul>
-          <p class="text-sm">This cancels the entire request and releases any undelivered funds it holds back to EGP. A request with posted credits cannot be removed.</p>
+          <p v-if="removal.localOnly" class="text-sm">ZEPPS will check CRM again. If the request is still missing and no credit has posted, it will be removed from this list. This keeps the audit history and does not release or transfer funds in CRM.</p>
+          <p v-else class="text-sm">This cancels the entire request and releases any undelivered funds it holds back to EGP. A request with posted credits cannot be removed.</p>
           <p v-if="removal.overlapping_requests?.length" class="alert alert-warning text-sm">Request #{{ removal.overlapping_requests.join(', #') }} uses the same deposit. Only request #{{ removal.id }} will be removed.</p>
           <p v-if="removalError" role="alert" class="text-sm text-error">{{ removalError }}</p>
         </template>
-        <p v-else class="text-sm">Check any other reservations for this company before starting again. Open the invoice and select “Retrieve wallet balance from CRM” to review the available funds.</p>
+        <p v-else class="text-sm">Check any other reservations for this company before starting again. Refresh the wallet balances on the invoice before receipting.</p>
         <div class="modal-action">
           <button type="button" class="btn" :disabled="!!retrying" @click="removalDialog.close()">{{ removed || removalError || removal.sync_status === 'CANCELLING' ? 'Close' : 'Keep reservation' }}</button>
           <NuxtLink v-if="removed" class="btn btn-primary" :to="{path: '/invoices', query: {invoice: removal.company}}">View invoices</NuxtLink>
           <button v-else type="button" class="btn btn-error" :disabled="!!retrying" @click="removeReservation">
-            <span v-if="retrying" class="loading loading-spinner loading-sm" />Remove reservation
+            <span v-if="retrying" class="loading loading-spinner loading-sm" />{{ removal.localOnly ? 'Remove from ZEPPS' : 'Remove reservation' }}
           </button>
         </div>
       </div>
@@ -382,11 +483,13 @@ const client = useSanctumClient()
 const toast = useToast()
 const route = useRoute()
 const tabs = [
+  { key: 'cutover-readiness', label: 'Cutover readiness', icon: 'lucide:clipboard-check' },
   { key: 'failures', label: 'Needs attention', icon: 'lucide:circle-alert', description: 'Unresolved synchronization failures. Deposits awaiting a match are listed under Bank transactions.' },
   { key: 'invoices', label: 'Invoices', icon: 'lucide:receipt-text', description: 'Invoice registration and wallet settlement events.' },
   { key: 'customers', label: 'Customers', icon: 'lucide:users', description: 'Compare supplier names and registration numbers across ZEPPS and CRM.' },
   { key: 'bank-transactions', label: 'Bank transactions', icon: 'lucide:landmark', description: 'Claims received from CRM. Customer availability and wallet credit are shown separately.' },
   { key: 'online-payments', label: 'Online payments', icon: 'lucide:credit-card', description: 'Paid online payments and their CRM synchronization status.' },
+  { key: 'wallet-reconciliation', label: 'Wallet reconciliation', icon: 'lucide:scale', description: 'Compare shared bank claims and wallet reservations. A negative variance indicates possible double crediting.' },
   { key: 'wallet-reservations', label: 'Wallet reservations', icon: 'lucide:lock-keyhole', description: 'Track funds reserved in EGP for ZEPPS. Synced means all credits reached the company wallet.' },
   { key: 'suspenses', label: 'Suspenses', icon: 'lucide:wallet', description: 'Track CRM sync for each wallet credit and the receipts that used it.' },
 ]
@@ -397,7 +500,20 @@ const search = ref('')
 const appliedSearch = ref('')
 const reservationId = ref(resource.value === 'suspenses' && /^[1-9]\d*$/.test(route.query.reservation_id) ? Number(route.query.reservation_id) : null)
 const statusFilter = ref('')
+const reconciliationStates = {
+  overcredited: { label: 'Overcredited', color: 'badge-error' },
+  review: { label: 'Needs review', color: 'badge-warning' },
+  pending: { label: 'Pending sync', color: 'badge-info' },
+  balanced: { label: 'Balanced', color: 'badge-success' },
+}
+const expandedDeposit = ref(null)
 const statusFilters = computed(() => {
+  if (resource.value === 'wallet-reconciliation') {
+    const counts = pagination.value.reconciliation_counts
+    return [{ key: '', label: 'All', count: counts?.all }, ...Object.entries(reconciliationStates).map(([key, state]) => ({
+      key, label: state.label, count: counts ? counts[key] ?? 0 : null,
+    }))]
+  }
   if (resource.value === 'suspenses') {
     const counts = pagination.value.suspense_counts
     return [
@@ -459,18 +575,50 @@ const creditFields = computed(() => {
   ].filter(([, value]) => value != null && value !== '')
 })
 const reconciling = ref(null)
+const checking = ref({})
+const liveMatches = ref({})
+const customerRows = computed(() => rows.value.map(row => {
+  const match = liveMatches.value[row.id]
+  if (!match || match.local !== row.reference) return row
+  if (!row.can_check_crm || match.linked) return { ...row, comment: match.reason }
+  const reason = {
+    latest_invoice: 'Latest invoice ' + (match.latest_invoice_at || '').slice(0, 10),
+    first_bidder: 'First bidder without a dated invoice',
+    first_customer: 'First matching customer',
+    exact_match: 'Matching customer',
+  }[match.match_reason]
+  return {
+    ...row, live: match.eligible, crm_name: match.name, crm_regnumber: match.regnumber,
+    needs_review: !match.eligible, reconcile_customer_id: match.eligible ? match.customer_id : null,
+    comment: match.eligible ? reason + ' · Reconcile to use ' + match.regnumber + ' in ZEPPS.' : match.reason,
+  }
+}))
+async function checkCustomer(row) {
+  if (checking.value[row.id]) return
+  checking.value[row.id] = true
+  delete liveMatches.value[row.id]
+  try {
+    const { data } = await client('/api/v1/crm-sync/customers/' + row.id + '/check', { method: 'GET', retry: 0 })
+    liveMatches.value[row.id] = { ...data, local: row.reference }
+  } catch {
+    liveMatches.value[row.id] = { local: row.reference, eligible: false, reason: 'Unable to confirm the CRM match. Check again or review the customer link.' }
+  } finally {
+    checking.value[row.id] = false
+  }
+}
 async function reconcileCustomer(row) {
   if (!canEdit.value || reconciling.value || !row.reconcile_customer_id) return
   reconciling.value = row.id
   try {
     const response = await client(`/api/v1/crm-sync/customers/${row.id}/reconcile`, {
       method: 'POST',
-      body: { local_number: row.reference, crm_number: row.crm_regnumber, crm_customer_id: row.reconcile_customer_id },
+      body: { local_number: row.reference, crm_number: row.crm_regnumber, crm_customer_id: row.reconcile_customer_id, ...(row.live ? { live: true } : {}) },
     })
     toast.success({ title: 'Registration reconciled', message: response.message, position: 'topRight', layout: 2 })
   } catch (exception) {
     toast.error({ title: 'Reconciliation failed', message: exception?.data?.message ?? 'Could not update the registration number.', position: 'topRight', layout: 2 })
   } finally {
+    delete liveMatches.value[row.id]
     reconciling.value = null
     await load()
   }
@@ -480,8 +628,12 @@ const removalDialog = ref(null)
 const removal = ref(null)
 const removalError = ref('')
 const removed = ref(false)
+const missingReservations = ref({})
+function missingLocallyRemovable(row) {
+  return !row.synced && missingReservations.value[row.id] === row.sync_status
+}
 async function openRemoval(row) {
-  removal.value = row
+  removal.value = { ...row, localOnly: missingLocallyRemovable(row) }
   removed.value = false
   removalError.value = ''
   await nextTick()
@@ -492,7 +644,8 @@ async function removeReservation() {
   retrying.value = 'remove-' + removal.value.id
   removalError.value = ''
   try {
-    await client('/api/v1/crm-sync/wallet-reservations/' + removal.value.id + '/cancel', { method: 'POST' })
+    const action = removal.value.localOnly ? 'remove-missing' : 'cancel'
+    await client('/api/v1/crm-sync/wallet-reservations/' + removal.value.id + '/' + action, { method: 'POST' })
     removed.value = true
     if (rows.value.length === 1 && page.value > 1) page.value--
   } catch (error) {
@@ -517,13 +670,22 @@ function rowKey(row) { return ['failures', 'bank-transactions'].includes(resourc
 let timer
 let requestSequence = 0
 
+function recordReconciled() {
+  toast.success({ title: 'Reconciliation confirmed', message: 'Refreshing the CRM comparison.', position: 'topRight', layout: 2 })
+  load(true)
+}
 async function load(quiet = false) {
   if (!canAccess.value) return
   const sequence = ++requestSequence
+  if (resource.value === 'cutover-readiness') {
+    loading.value = false
+    return
+  }
   loading.value = !quiet
   try {
     const response = await client(`/api/v1/crm-sync/${resource.value}`, { query: {
       search: appliedSearch.value, page: page.value, per_page: 25,
+      reconciliation_status: resource.value === 'wallet-reconciliation' && statusFilter.value || undefined,
       invoice_status: resource.value === 'invoices' && statusFilter.value || undefined,
       reservation_id: reservationId.value || undefined,
       suspense_status: resource.value === 'suspenses' && statusFilter.value || undefined,
@@ -545,21 +707,29 @@ async function load(quiet = false) {
       else dialog.value.close()
     }
   } catch (exception) {
-    if (sequence === requestSequence) error.value = exception?.data?.message ?? 'Unable to load synchronization records.'
+    if (sequence !== requestSequence) return
+    if (resource.value === 'wallet-reconciliation') {
+      rows.value = []
+      pagination.value = { total: 0, last_page: 1 }
+    }
+    error.value = exception?.data?.message ?? 'Unable to load synchronization records.'
   } finally {
     if (sequence === requestSequence) loading.value = false
   }
 }
 
-function switchTab(key, reservation = null) {
+function switchTab(key, reservation = null, term = '') {
   if (key === resource.value && reservationId.value === reservation) return
   reservationId.value = reservation
   navigateTo({ path: route.path, query: { tab: key, reservation_id: reservation || undefined } }, { replace: true })
+  expandedDeposit.value = null
+  pagination.value = { total: 0, last_page: 1 }
   resource.value = key
+  missingReservations.value = {}
   statusFilter.value = ''
   page.value = 1
-  search.value = ''
-  appliedSearch.value = ''
+  search.value = term
+  appliedSearch.value = term
   load()
 }
 function filterStatus(status) {
@@ -589,7 +759,7 @@ async function retryStep(step) {
     toast.error({ title: 'Retry failed', message: exception?.data?.message ?? 'Could not request a synchronization retry.', position: 'topRight', layout: 2 })
   } finally { retrying.value = '' }
 }
-function label(value) { return ({ PARTIAL: 'Partially synced', UNCONFIRMED: 'Unconfirmed', UTILIZED: 'Utilized', PARTIALLY_UTILIZED: 'Partially utilized', PAID: 'Paid', DUPLICATE: 'Duplicate delivery', RECEIVED: 'Received', AWAITING_MATCH: 'Awaiting match', SYNCED: 'Synced', FAILED: 'Failed', PENDING: 'Pending', UNTRACKED: 'Untracked', NOT_APPLICABLE: 'Not applicable' })[value] ?? String(value ?? '—').replaceAll('_', ' ') }
+function label(value) { return ({ EXCLUDED: 'Excluded from ZEPPS', REVIEW: 'Ownership review', PARTIAL: 'Partially synced', UNCONFIRMED: 'Unconfirmed', UTILIZED: 'Utilized', PARTIALLY_UTILIZED: 'Partially utilized', PAID: 'Paid', DUPLICATE: 'Duplicate delivery', RECEIVED: 'Received', AWAITING_MATCH: 'Awaiting match', SYNCED: 'Synced', FAILED: 'Failed', PENDING: 'Pending', UNTRACKED: 'Untracked', NOT_APPLICABLE: 'Not applicable' })[value] ?? String(value ?? '—').replaceAll('_', ' ') }
 function tone(value) { return ({ PARTIAL: 'badge-info badge-soft', UNCONFIRMED: 'badge-warning badge-soft', CREDITED: 'badge-success badge-soft', AWAITING_MATCH: 'badge-warning badge-soft', SYNCED: 'badge-success badge-soft', FAILED: 'badge-error badge-soft', PENDING: 'badge-warning badge-soft', UNTRACKED: 'badge-info badge-soft' })[value] ?? 'badge-ghost' }
 function dateLabel(value, includeTime = false) { return value ? new Date(value).toLocaleString('en-ZW', { dateStyle: 'medium', ...(includeTime ? { timeStyle: 'short' } : {}) }) : '—' }
 const suspenseAmounts = { amount: 'Original amount', total_utilized: 'Total utilized', remaining: 'Balance remaining' }

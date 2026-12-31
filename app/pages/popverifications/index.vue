@@ -350,7 +350,7 @@
           <div class="flex items-center justify-between border-b border-base-200 bg-base-200/40 px-3 py-2">
             <div class="flex items-center gap-2">
               <Icon name="lucide:wallet-cards" class="h-4 w-4 text-primary" />
-              <h4 class="text-sm font-bold">{{ walletSource === 'ZEPPS' ? 'ZEPPS company wallets' : 'Company wallet balances' }}</h4>
+              <h4 class="text-sm font-bold">{{ walletSource === 'CRM' ? 'ZEPPS wallet · CRM balance' : walletSource === 'ZEPPS' ? 'ZEPPS company wallets' : 'Company wallet balances' }}</h4>
             </div>
             <button type="button" class="btn btn-xs btn-ghost" :disabled="contextLoading || busy" @click="refreshBalances()">
               <Icon name="lucide:refresh-cw" class="size-3.5" /> Refresh
@@ -363,6 +363,13 @@
             <p>{{ contextError }}</p>
             <button v-if="canRepick" type="button" class="btn btn-primary btn-sm mt-2" :disabled="!!claimBusyId" @click="repickInvoice">Pick invoice and reload</button>
           </div>
+          <div v-else-if="walletSource === 'CONTINUITY'" role="status" class="alert alert-warning m-3 text-sm">
+            <Icon name="lucide:cloud-off" class="size-5" />
+            <div><strong>Wallet receipting unavailable</strong>
+              <p>Only new online payments can be verified locally during CRM downtime. Bank claims and wallet receipts require CRM.</p>
+            </div>
+          </div>
+          <div v-else-if="walletSource === 'UNLINKED'" class="p-3 text-sm">Sync this customer to check both wallet balances.</div>
           <div v-else class="bg-base-200 p-3">
             <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Available wallet balances">
               <li v-for="card in walletCards" :key="card.key" class="min-w-0 rounded-xl bg-base-100 p-4">
@@ -407,34 +414,46 @@
             <Icon name="lucide:circle-check" class="h-4 w-4 shrink-0" />
             <span>{{ walletReceipting.currency }} {{ formatAmount(walletReceipting.available) }} is available in the {{ walletReceipting.account_type }} wallet. You can receipt this invoice directly from the wallet.</span>
           </div>
-          <div v-if="crmOpening?.status === 'idle'" class="border-t border-base-200 px-3 py-2">
-            <button type="button" class="btn btn-outline btn-sm" :disabled="busy" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest)">
-              Retrieve wallet balance from CRM
-            </button>
-          </div>
-          <div v-else-if="crmOpening" class="space-y-2 border-t border-base-300 px-3 py-3 text-sm" aria-live="polite">
-            <div class="flex items-center justify-between gap-2">
-              <h5 class="font-semibold">EGP wallet · CRM</h5>
-              <button type="button" class="btn btn-ghost btn-xs" :disabled="busy || crmOpening.status === 'loading'" @click="refreshBalances(true)">
-                <Icon name="lucide:refresh-cw" class="size-3.5" /> Refresh balances
-              </button>
+          <div v-if="crmOpening" class="space-y-3 border-t border-base-300 p-3 text-sm" aria-live="polite">
+            <div>
+              <h5 class="font-semibold">Unreserved EGP wallet balances</h5>
+              <p class="text-xs text-base-content/65">These funds are available to be reserved for ZEPPS usage.</p>
             </div>
             <p v-if="reservationNotice" class="rounded-md bg-success/10 p-2 text-success">{{ reservationNotice }}</p>
             <p v-if="reservationError" role="alert" class="text-error">{{ reservationError }}</p>
-            <p v-if="crmOpening.status === 'loading'">Checking CRM…</p>
-            <p v-else-if="crmOpening.status === 'unavailable'">CRM balances could not be checked. <button class="btn btn-link btn-xs" type="button" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest)">Retry</button></p>
-            <p v-else-if="crmOpening.status === 'unverified'">
-              Verify the CRM customer link to view its opening credits.
+            <p v-if="crmOpening.status === 'loading'">Checking the customer link and CRM balance…</p>
+            <div v-else-if="crmOpening.status === 'unverified'" class="flex flex-wrap items-center gap-3">
+              <button type="button" class="btn btn-sm btn-outline" :disabled="busy" @click="loadCrmOpening(activeInvoice.id, walletPreviewRequest, true)">Sync customer and check balances</button>
               <NuxtLink v-if="can('can.access.crm-sync')" class="link link-primary" to="/crm-sync/reconciliation">Customer reconciliation</NuxtLink>
-            </p>
+            </div>
             <p v-else-if="crmOpening.status === 'pending'" class="text-xs">Checking the ZEPPS balance for delivery…</p>
-            <form v-else-if="crmBalance && crmOpening.snapshot" class="space-y-3" @submit.prevent="reserveWallet">
+            <div v-else-if="crmOpening.status !== 'ready'">
+              <span v-if="!reservationError">EGP balances could not be checked.</span>
+              <button class="btn btn-link btn-xs" type="button" :disabled="busy" @click="refreshBalances()">Refresh both wallets</button>
+            </div>
+            <ul v-else-if="crmOpening.balances?.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <li v-for="row in crmOpening.balances" :key="row.currency + row.type" class="rounded-xl border p-3"
+                :class="row === crmBalance ? 'border-primary/40 bg-primary/5' : 'border-base-300'">
+                <p class="text-lg font-bold tabular-nums">{{ row.currency }} {{ formatAmount(row.amount) }}</p>
+                <p class="text-xs text-base-content/65">{{ row.type === 'REFUNDABLE' ? 'Refundable' : 'Non-refundable' }}
+                  <span v-if="row === crmBalance" class="font-medium text-primary"> · Invoice wallet</span>
+                </p>
+              </li>
+            </ul>
+            <div v-if="crmOpening.status === 'ready' && shortfallCents > 0" class="rounded-lg bg-base-200 p-3 text-sm">
+              <span>Outstanding {{ walletReceipting.currency }} {{ formatAmount(walletReceipting.remaining) }} − ZEPPS {{ formatAmount(walletReceipting.available ?? 0) }}</span>
+              <strong class="ml-2">Shortfall {{ walletReceipting.currency }} {{ formatAmount(shortfallCents / 100) }}</strong>
+              <p v-if="!crmBalance" class="mt-1 text-xs">No unreserved EGP funds match this invoice’s currency and wallet type.</p>
+              <p v-else-if="availableCents < shortfallCents" class="mt-1 text-xs">After reserving all matching funds, {{ crmBalance.currency }} {{ formatAmount((shortfallCents - availableCents) / 100) }} would still be needed.</p>
+            </div>
+            <p v-if="crmOpening.status === 'ready' && !crmOpening.balances?.length && !shortfallCents">No unreserved EGP funds available.</p>
+            <form v-if="crmBalance && crmOpening.snapshot && shortfallCents > 0" class="space-y-3" @submit.prevent="reserveWallet">
               <div class="grid gap-3 sm:grid-cols-3">
                 <div>
                   <p class="text-xs text-base-content/65">Available in EGP · {{ walletReceipting.account_type }}</p>
                   <p class="mt-1 font-semibold tabular-nums">{{ crmBalance.currency }} {{ formatAmount(crmBalance.amount) }}</p>
                 </div>
-                <label class="text-xs">Top up ZEPPS ({{ crmBalance.currency }})
+                <label class="text-xs">Amount to reserve ({{ crmBalance.currency }})
                   <input v-model="reserveAmount" class="input input-sm mt-1 w-full" inputmode="decimal" required placeholder="0.00"
                     :disabled="busy" :aria-invalid="!!reserveAmount && !reserveValid" @input="reserveConfirmed = false">
                   <span v-if="reserveAmount && !reserveValid" class="mt-1 block text-error">Enter 0.01 to {{ crmBalance.amount }} with up to two decimal places.</span>
@@ -444,23 +463,18 @@
                   <p class="font-semibold tabular-nums">{{ reserveValid ? crmBalance.currency + ' ' + formatAmount((availableCents - reserveCents) / 100) : '—' }}</p>
                 </div>
               </div>
-              <div v-if="shortfallCents > 0" class="flex flex-wrap items-center gap-2 text-xs">
-                <span>Needed to cover this invoice · {{ crmBalance.currency }} {{ formatAmount(shortfallCents / 100) }}</span>
-                <button v-if="shortfallCents <= availableCents" class="btn btn-link btn-xs" type="button" :disabled="busy"
-                  @click="reserveAmount = (shortfallCents / 100).toFixed(2); reserveConfirmed = false">Use shortfall</button>
-              </div>
+              <button v-if="shortfallCents <= availableCents && !isShortfall" class="btn btn-link btn-xs" type="button" :disabled="busy"
+                @click="reserveAmount = (shortfallCents / 100).toFixed(2); reserveConfirmed = false">Use invoice shortfall</button>
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <label class="flex items-center gap-2 text-xs">
                   <input v-model="reserveConfirmed" class="checkbox checkbox-sm checkbox-primary" type="checkbox" :disabled="busy || !reserveValid">
                   Reserve these funds exclusively for {{ activeInvoice?.company?.name || 'this company' }} in ZEPPS. Receipt separately.
                 </label>
                 <button class="btn btn-primary btn-sm" type="submit" :disabled="busy || !reserveConfirmed || !reserveValid">
-                  Top up {{ reserveValid ? crmBalance.currency + ' ' + formatAmount(reserveCents / 100) : 'from EGP' }}
+                  {{ isShortfall ? 'Reserve shortfall' : 'Reserve' }} {{ reserveValid ? crmBalance.currency + ' ' + formatAmount(reserveCents / 100) : 'from EGP' }}
                 </button>
               </div>
             </form>
-            <p v-else-if="crmOpening.status === 'ready'">No EGP funds available for this invoice’s currency and wallet type.</p>
-            <NuxtLink v-if="crmOpening.status === 'ready' && can('can.access.crm-sync')" class="link link-primary" to="/crm-sync?tab=failures">View sync failures</NuxtLink>
           </div>
         </section>
 
@@ -476,6 +490,7 @@
         </section>
 
         <!-- Officer-initiated search -->
+        <template v-if="walletSource !== 'CONTINUITY' && !contextError && !contextLoading">
         <div class="mt-3 rounded-lg border border-base-300 p-3">
           <p class="mb-1 flex items-center gap-1 text-sm font-bold">
             <Icon name="lucide:search" class="h-4 w-4" />
@@ -589,6 +604,7 @@
           </button>
         </div>
 
+        </template>
         <fieldset class="fieldset mt-3">
           <legend class="fieldset-legend">Receipt notes (optional)</legend>
           <textarea v-model="verifyNotes" rows="2" class="textarea textarea-bordered w-full" placeholder="Internal notes for the audit trail..."></textarea>
@@ -597,7 +613,7 @@
         </div>
         <div v-show="!showProof" class="flex flex-wrap shrink-0 justify-end gap-2 border-t border-base-300 px-3 py-3 sm:px-6">
           <button class="btn" :disabled="busy" @click="closeVerify">Cancel</button>
-          <button class="btn btn-primary" :disabled="busy || contextLoading || !walletReceipting?.eligible" @click="confirmReceiptFromWallet">
+          <button class="btn btn-primary" :disabled="busy || contextLoading || !!contextError || walletSource === 'CONTINUITY' || !walletReceipting?.eligible" @click="confirmReceiptFromWallet">
             <span v-if="walletSettling" class="loading loading-spinner loading-sm" />
             <Icon v-else name="lucide:wallet-cards" class="size-4" />
             Receipt from wallet
@@ -722,9 +738,10 @@ const crmBalance = computed(() => {
   return crmOpening.value?.balances?.find(row => row.type === type && row.currency.toUpperCase() === due?.currency?.toUpperCase())
 })
 const toCents = value => Math.round(Number(value ?? 0) * 100)
-const shortfallCents = computed(() => Math.max(0, toCents(walletReceipting.value?.remaining) - toCents(walletReceipting.value?.available)))
+const shortfallCents = computed(() => toCents(walletReceipting.value?.shortfall))
 const availableCents = computed(() => toCents(crmBalance.value?.amount))
 const reserveCents = computed(() => toCents(reserveAmount.value))
+const isShortfall = computed(() => shortfallCents.value > 0 && reserveCents.value === shortfallCents.value)
 const reserveValid = computed(() => /^[0-9]{1,12}(\.[0-9]{1,2})?$/.test(reserveAmount.value) && reserveCents.value > 0 && reserveCents.value <= availableCents.value)
 const walletSettling = ref(false)
 const claimingDeposit = ref(false)
@@ -1169,8 +1186,6 @@ const openVerify = async (inv) => {
   candidates.value = []
   pop.value = inv?.latest_transaction || null // Seed immediately; the context endpoint refreshes the full POP.
   wallet.value = []
-  crmOpening.value = null
-  reservationNotice.value = reservationError.value = ''
   walletReceipting.value = null
   contextError.value = ''
   selectedBtId.value = null
@@ -1196,18 +1211,20 @@ function handleClaimConflict(error) {
   contextError.value = claim
     ? (claim.owner?.name || 'Another officer') + ' is working on this invoice.'
     : 'Your invoice pick has expired. Pick the invoice again to continue.'
-  walletReceipting.value = crmOpening.value = null
+  walletReceipting.value = null
   selectedBtId.value = null
   return true
 }
 
-async function refreshBalances(checkEgp = false) {
+async function refreshBalances() {
   clearTimeout(deliveryTimer)
+  crmOpening.value = null
+  reservationError.value = reservationNotice.value = ''
   const inv = activeInvoice.value
   const request = ++walletPreviewRequest
-  contextError.value = reservationError.value = ''
+  contextError.value = ''
   canRepick.value = false
-  crmOpening.value = walletReceipting.value = null
+  walletReceipting.value = null
   contextLoading.value = true
   const { data, error } = await helper.verificationContext(inv.id)
   if (request !== walletPreviewRequest) return
@@ -1219,9 +1236,13 @@ async function refreshBalances(checkEgp = false) {
     pop.value = payload.pop ?? pop.value
     wallet.value = payload.wallet ?? []
     walletReceipting.value = payload.wallet_receipting ?? null
-    if (payload.crm_wallet_preview_enabled) {
-      if (checkEgp) void loadCrmOpening(inv.id, request)
-      else crmOpening.value = { status: 'idle' }
+    if (payload.crm_wallet_preview_enabled && walletSource.value !== 'CONTINUITY') {
+      if (walletSource.value === 'UNLINKED') crmOpening.value = { status: 'unverified' }
+      else void loadCrmOpening(inv.id, request)
+    }
+    if (walletSource.value === 'CONTINUITY') {
+      candidates.value = []
+      selectedBtId.value = null
     }
   } else {
     if (handleClaimConflict(error.value)) return
@@ -1230,15 +1251,23 @@ async function refreshBalances(checkEgp = false) {
     toast.error({ title: 'Unable to load details', message, position: 'topRight', layout: 2 })
   }
 }
-async function loadCrmOpening(invoiceId, request) {
+async function loadCrmOpening(invoiceId, request, syncCustomer = false) {
+  reservationError.value = reservationNotice.value = ''
   reserveAmount.value = ''
   reserveConfirmed.value = false
   crmOpening.value = { status: 'loading' }
   try {
-    const { data } = await helper.crmWalletPreview(invoiceId)
-    if (request === walletPreviewRequest) crmOpening.value = data
-  } catch {
-    if (request === walletPreviewRequest) crmOpening.value = { status: 'unavailable' }
+    const { data } = await helper.crmWalletPreview(invoiceId, syncCustomer)
+    if (request !== walletPreviewRequest) return
+    if (syncCustomer) return refreshBalances()
+    crmOpening.value = data
+    if (shortfallCents.value > 0 && shortfallCents.value <= availableCents.value) {
+      reserveAmount.value = (shortfallCents.value / 100).toFixed(2)
+    }
+  } catch (error) {
+    if (request !== walletPreviewRequest) return
+    crmOpening.value = { status: 'refresh' }
+    reservationError.value = error?.data?.message || 'Unable to confirm the customer and balance in CRM.'
   }
 }
 function endReview() {
@@ -1258,10 +1287,16 @@ async function reserveWallet() {
   busy.value = true
   reservationNotice.value = reservationError.value = ''
   try {
-    await helper.reserveCrmWallet(invoiceId, { currency, type, amount, snapshot: crmOpening.value.snapshot, confirmed: true })
+    await helper.reserveCrmWallet(invoiceId, { currency, type, amount, shortfall: isShortfall.value, snapshot: crmOpening.value.snapshot, confirmed: true })
     if (request !== walletPreviewRequest) return
     selectedBtId.value = null
     reservationNotice.value = currency + ' ' + formatAmount(amount) + ' reserved for ZEPPS. ' + currency + ' ' + formatAmount(remainder) + ' remains in EGP.'
+    if (walletSource.value === 'CRM' || walletSource.value === 'UNLINKED') {
+      const message = reservationNotice.value
+      await refreshBalances()
+      if (activeInvoice.value?.id === invoiceId) toast.success({ title: 'Reserved in CRM', message, position: 'topRight', layout: 2 })
+      return
+    }
     crmOpening.value = { status: 'pending' }
     void checkDelivery(invoiceId, request, target, 10)
   } catch (error) {
@@ -1281,8 +1316,8 @@ async function checkDelivery(invoiceId, request, target, attempts) {
     wallet.value = data.value.data.wallet
     walletReceipting.value = data.value.data.wallet_receipting
     if (toCents(walletReceipting.value?.available) >= target) {
-      crmOpening.value = { status: 'delivered' }
-      reservationNotice.value += ' Wallet updated. The invoice remains open.'
+      await loadCrmOpening(invoiceId, request)
+      if (request === walletPreviewRequest) reservationNotice.value = 'Wallet updated. The invoice remains open.'
       return
     }
   }

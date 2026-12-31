@@ -87,16 +87,22 @@
           <div v-if="activeTab === 'suspense'">
             <div class="mb-4 flex items-center justify-between gap-3">
               <div>
-                <p class="text-sm font-semibold">Wallet balances</p>
-                <p class="text-xs text-base-content/45">Current balances held against this customer.</p>
+                <p class="text-sm font-semibold">ZEPPS wallet balances</p>
+                <p class="text-xs text-base-content/45">Funds held exclusively for ZEPPS usage.</p>
               </div>
-              <span v-if="profile?.financial_source === 'PRAZ_CRM'" class="badge badge-outline badge-sm gap-1.5">
-                <span class="h-1.5 w-1.5 rounded-full bg-success" />
-                PRAZ CRM
-              </span>
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <span v-if="profile?.financial_source === 'PRAZ_CRM'" class="badge badge-success badge-soft badge-sm">PRAZ CRM</span>
+                <span v-else-if="['CONTINUITY', 'LOCAL'].includes(profile?.financial_source)" class="badge badge-warning badge-soft badge-sm">Local ZEPPS</span>
+                <button type="button" class="btn btn-ghost btn-xs" :disabled="bidderLoading" @click="fetchBidderProfile(true)">
+                  <Icon name="lucide:refresh-cw" class="size-3.5" :class="{ 'animate-spin': bidderLoading }" /> Refresh
+                </button>
+              </div>
             </div>
+            <p v-if="profile?.financial_source === 'CONTINUITY'" class="alert alert-warning mb-4 text-sm" role="status">
+              CRM is offline. These read-only ZEPPS balances and suspense transactions may exclude recent changes. Refresh when CRM reconnects.
+            </p>
 
-            <div v-if="profile?.wallet_balances?.length" class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div v-if="profile?.wallet_balances?.length" class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <article
                 v-for="wallet in profile.wallet_balances"
                 :key="wallet.id ?? `${wallet.account_type}-${wallet.currency}`"
@@ -110,15 +116,32 @@
                 </div>
                 <p class="mt-4 text-xs font-semibold uppercase tracking-wider text-base-content/45">{{ wallet.currency || 'Currency' }}</p>
                 <p class="mt-1 text-2xl font-bold tabular-nums">{{ formatAmount(wallet.balance) }}</p>
-                <p class="mt-1 truncate text-xs text-base-content/50">{{ wallet.account_type || 'Wallet' }}</p>
               </article>
             </div>
             <div v-else class="mb-5 rounded-xl border border-dashed border-base-300 px-4 py-5 text-center text-xs text-base-content/45">
-              No wallet balances were returned for this customer.
+              <span v-if="profile?.financial_source === 'UNAVAILABLE'">Could not verify the CRM wallet. Check the customer link and CRM connection.</span>
+              <span v-else>No ZEPPS wallet balances were returned for this customer.</span>
             </div>
 
+            <section v-if="showEgp" class="mb-6 border-t border-base-200 pt-4">
+              <h3 class="text-sm font-semibold">Unreserved EGP wallet balances</h3>
+              <p class="mb-3 text-xs text-base-content/60">These funds are available to be reserved for ZEPPS usage.</p>
+              <p v-if="egp.status === 'unverified'" class="text-sm">The CRM customer link needs verification.</p>
+              <p v-else-if="egp.status !== 'ready'" class="text-sm">EGP balances are unavailable. Refresh to check CRM again.</p>
+              <p v-else-if="!egp.balances?.length" class="text-sm">No unreserved EGP funds available.</p>
+              <div v-else class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <article v-for="row in egp.balances" :key="row.currency + row.type" class="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-semibold">{{ row.currency }}</span>
+                    <span class="badge badge-ghost badge-sm">{{ row.type === 'REFUNDABLE' ? 'Refundable' : 'Non-refundable' }}</span>
+                  </div>
+                  <p class="mt-2 text-2xl font-bold tabular-nums">{{ formatAmount(row.amount) }}</p>
+                </article>
+              </div>
+            </section>
+
             <div class="mb-3">
-              <p class="text-sm font-semibold">Suspense transactions</p>
+              <p class="text-sm font-semibold">{{ profile?.financial_source === 'PRAZ_CRM' ? 'CRM suspense transactions' : 'Suspense transactions' }}</p>
               <p class="text-xs text-base-content/45">Funds received, utilized and remaining in the wallet.</p>
             </div>
             <div v-if="!profile?.suspense_statement?.length" class="py-10 text-center text-sm text-base-content/40">
@@ -131,6 +154,7 @@
                   <tr>
                     <th>Date</th>
                     <th>Source</th>
+                    <th>Wallet</th>
                     <th>Currency</th>
                     <th class="text-right">Amount</th>
                     <th class="text-right">Utilized</th>
@@ -142,7 +166,8 @@
                 <tbody>
                   <tr v-for="entry in profile.suspense_statement" :key="entry.id">
                     <td class="text-sm">{{ entry.created_at ?? '—' }}</td>
-                    <td class="text-sm">{{ entry.sourcetype }} #{{ entry.source_id }}</td>
+                    <td class="text-sm">{{ entry.sourcetype }} #{{ entry.source_id ?? entry.id }}</td>
+                    <td class="text-sm">{{ entry.wallet_owner === 'CRM' ? 'EGP' : 'ZEPPS' }}</td>
                     <td>{{ entry.currency ?? '—' }}</td>
                     <td class="text-right font-mono">{{ formatAmount(entry.amount) }}</td>
                     <td class="text-right font-mono">{{ formatAmount(entry.total_receipts) }}</td>
@@ -755,8 +780,10 @@ const fetchCompany = async () => {
   }
 };
 
-const fetchBidderProfile = async () => {
-  if (!isSupplierTypeActive.value || profile.value) return;
+const egp = computed(() => profile.value?.egp_wallet);
+const showEgp = computed(() => profile.value?.financial_source === 'PRAZ_CRM' && egp.value && egp.value.status !== 'disabled');
+const fetchBidderProfile = async (refresh = false) => {
+  if (!isSupplierTypeActive.value || bidderLoading.value || (profile.value && !refresh)) return;
   bidderLoading.value = true;
   const { ok, data, error } = await useCompanyHelper().getBidderProfile(uuid);
   bidderLoading.value = false;

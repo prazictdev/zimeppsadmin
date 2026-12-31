@@ -76,7 +76,7 @@ export const usePopVerificationHelper = () => {
     method: 'POST', retry: 0, body,
   })
 
-  const crmWalletPreview = (invoiceId) => client(`/api/v1/pop-verifications/${invoiceId}/crm-wallet-preview`)
+  const crmWalletPreview = (invoiceId, syncCustomer = false) => client(`/api/v1/pop-verifications/${invoiceId}/crm-wallet-preview`, { method: syncCustomer ? 'POST' : 'GET', retry: 0 })
 
   const manualBankSearch = async (invoiceId, q) => {
     try {

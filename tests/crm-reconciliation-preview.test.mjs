@@ -21,6 +21,7 @@ test('a candidate preview keeps its customer, offers retry and allows the recomm
       computed,
       definePageMeta() {},
       useHead() {},
+      useRoute: () => ({ query: {} }),
       onMounted() {},
       useCheckPermission: () => ({ canAccess: ref(true), canEdit: ref(true) }),
       useSanctumClient: () => async url => {

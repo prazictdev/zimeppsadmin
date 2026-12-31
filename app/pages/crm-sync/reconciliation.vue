@@ -6,7 +6,7 @@
     <header class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Customer reconciliation</h1>
-        <p class="mt-1 text-sm text-base-content/65">Verify the CRM link. Suppliers choose how much to reserve in ZEPPS.</p>
+        <p class="mt-1 text-sm text-base-content/65">Match each ZEPPS supplier to the correct CRM customer.</p>
       </div>
       <NuxtLink to="/crm-sync?tab=bank-transactions" class="btn btn-outline btn-sm"><Icon name="lucide:landmark" /> Bank transactions</NuxtLink>
     </header>
@@ -96,7 +96,7 @@
         <div v-if="busy" class="flex items-center justify-center gap-3 p-10 text-sm" role="status"><span class="loading loading-spinner" /> {{ selectedCustomerId ? 'Loading customer preview…' : 'Checking CRM…' }}</div>
         <template v-else-if="preview">
           <div v-if="preview.blocked" class="alert alert-warning text-sm">{{ preview.blocked }}</div>
-          <div v-else-if="preview.ambiguous" class="alert alert-warning text-sm">CRM records share this registration number. Confirm the customer ID above. Only balances from that record will be available to reserve.</div>
+          <div v-else-if="preview.ambiguous" class="alert alert-warning text-sm">CRM records share this registration number. Confirm the customer ID above.</div>
           <div v-if="preview.conflicts?.length" class="alert alert-warning text-sm">This CRM number also appears on other ZEPPS records. Check {{ preview.conflicts.join(', ') }} before proceeding.</div>
           <section class="rounded-box border border-base-300">
             <h3 class="px-4 pt-4 text-sm font-semibold">Available in EGP</h3>
