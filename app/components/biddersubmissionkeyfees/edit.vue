@@ -103,7 +103,7 @@ const submitting = ref(false);
 
 const openModal = async () => {
   await Promise.all([
-    currencies.value.length ? Promise.resolve() : currencyStore.fetchAll(),
+    currencies.value.length ? Promise.resolve() : currencyStore.fetchAll({ lookup: true }),
     inventoryItems.value.length ? Promise.resolve() : inventoryItemStore.fetchAll(),
   ]);
   const data = await store.findOne(props.item.id);

@@ -4,6 +4,16 @@ import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 
+for (const form of ['add', 'edit']) {
+  test('Bid submission key fee ' + form + ' uses the currency lookup', () => {
+    const file = '../app/components/biddersubmissionkeyfees/' + form + '.vue'
+    const { descriptor, errors } = parse(readFileSync(new URL(file, import.meta.url), 'utf8'))
+    assert.deepEqual(errors, [])
+    const script = compileScript(descriptor, { id: 'key-fee-' + form, inlineTemplate: true })
+    assert.match(script.content, /currencyStore\.fetchAll\(\{ lookup: true \}\)/)
+  })
+}
+
 test('Paynow parameters load currency options with the authenticated lookup endpoint', async () => {
   const source = readFileSync(new URL('../app/components/paymentchannels/MethodParameters.vue', import.meta.url), 'utf8')
   const { descriptor, errors } = parse(source)
