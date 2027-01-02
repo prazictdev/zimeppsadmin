@@ -10,6 +10,8 @@ export const useRegistrationHelper = () => {
       if (params.year) query.append('year', params.year)
       if (params.page) query.append('page', params.page)
       if (params.per_page) query.append('per_page', params.per_page)
+      if (params.filter) query.append('filter', params.filter)
+      if (params.search) query.append('search', params.search)
       if (params.company) query.append('company', params.company)
       const qs = query.toString() ? `?${query.toString()}` : ''
       const data = await client(`/api/v1/registrations/suppliers${qs}`, { method: 'GET' })

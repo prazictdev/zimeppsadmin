@@ -10,9 +10,16 @@ export const useRegistrationStore = defineStore('registration', () => {
   const { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns } = useRegistrationHelper()
   const toast = useToast()
 
+  let requestId = 0
+  let currentQuery = {}
+  const refresh = () => fetchAll(currentQuery)
+
   const fetchAll = async (params = {}) => {
+    const id = ++requestId
+    currentQuery = params
     loading.value = true
     const { ok, data, error } = await getSupplierRegistrations(params)
+    if (id !== requestId) return
     if (ok) {
       const payload = data?.data
       items.value = payload?.data ?? []
@@ -22,9 +29,12 @@ export const useRegistrationStore = defineStore('registration', () => {
             last_page: payload.last_page,
             per_page: payload.per_page,
             total: payload.total,
+            statistics: payload.statistics,
           }
         : null
     } else {
+      items.value = []
+      pagination.value = null
       toast.error({ title: 'Error', message: error, position: 'topRight', layout: 2 })
     }
     loading.value = false
@@ -58,5 +68,5 @@ export const useRegistrationStore = defineStore('registration', () => {
     return true
   }
 
-  return { items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
+  return { refresh, items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
 })

@@ -30,18 +30,6 @@
 definePageMeta({ layout: 'default' })
 useHead({ title: 'Supplier Registrations' })
 
-const store = useRegistrationStore()
-const route = useRoute()
 const { canAccess, canProcess, can } = useCheckPermission('supplierregistrations')
 const canAssign = computed(() => can('can.assign.supplierregistrations'))
-
-onMounted(async () => {
-  if (canAccess.value || canProcess.value) {
-    const requestedYear = Number(route.query.year)
-    await store.fetchAll({
-      year: Number.isInteger(requestedYear) && requestedYear >= 2000 ? requestedYear : new Date().getFullYear(),
-      company: route.query.company || undefined,
-    })
-  }
-})
 </script>

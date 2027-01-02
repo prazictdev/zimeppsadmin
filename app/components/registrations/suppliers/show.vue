@@ -1007,7 +1007,7 @@ async function confirmReject() {
     rejectDialog.value.close()
     document.getElementById(modalId.value).close()
     toast.success({ title: 'Profile restored', message: 'The supplier notification has been queued.', position: 'topRight', layout: 2 })
-    await store.fetchAll({ year: new Date().getFullYear() })
+    await store.refresh()
   } finally {
     rejecting.value = false
   }
@@ -1023,7 +1023,7 @@ const confirmApprove = async () => {
   if (ok) {
     closeApproveConfirm()
     document.getElementById(modalId.value).close()
-    await store.fetchAll({ year: new Date().getFullYear() })
+    await store.refresh()
   } else {
     alert(error)
   }

@@ -94,7 +94,10 @@ async function select(user) {
     notes: notes.value || null,
   })
   saving.value = null
-  if (ok) closeModal()
+  if (ok) {
+    closeModal()
+    await store.refresh()
+  }
 }
 
 onUnmounted(() => {
