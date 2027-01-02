@@ -2,7 +2,7 @@
   <div>
     <button :class="['btn btn-primary', compact ? 'btn-xs btn-square' : 'btn-sm']" :title="compact ? 'View application' : undefined" @click="open">
       <Icon name="lucide:eye" :class="compact ? 'h-3.5 w-3.5' : ''" />
-      <span v-if="!compact">View Details</span>
+      <span v-if="!compact">{{ oversight ? 'View' : 'View Details' }}</span>
     </button>
 
     <!-- Document viewer modal -->
@@ -72,7 +72,7 @@
           </button>
         </div>
 
-        <div v-if="profile?.profile_update" role="status" class="border-b border-info/30 bg-info/10 px-6 py-3 text-sm">
+        <div v-if="!oversight && profile?.profile_update" role="status" class="border-b border-info/30 bg-info/10 px-6 py-3 text-sm">
           <p class="font-bold">Profile update awaiting verification</p>
           <p>Review the changes to {{ profile.profile_update.sections.join(', ') }}. Approval covers this update only.</p>
           <p v-if="!profile.can_restore_profile" class="mt-1 text-warning">
@@ -83,6 +83,10 @@
           </p>
         </div>
 
+        <div v-if="!oversight && item.reopened_for_review" class="border-b border-warning/40 bg-warning/10 px-6 py-3 text-sm">
+          <strong>Reopened for manual review.</strong> Check the officer's reason in Comments before issuing a new certificate.
+          <button type="button" class="btn btn-xs btn-outline ml-2" :disabled="!profile || loading" @click="activeTab = 'comments'">View comments</button>
+        </div>
         <!-- Loading -->
         <div v-if="loading" class="flex flex-1 items-center justify-center">
           <span class="loading loading-spinner loading-lg" />
@@ -520,6 +524,9 @@
               <div v-if="logsLoading" class="flex justify-center py-12">
                 <span class="loading loading-spinner loading-lg" />
               </div>
+              <div v-else-if="oversight && !approvals.length" role="alert" class="alert alert-warning">
+                No matching approval could be loaded. Close this review and refresh the supplier list.
+              </div>
               <template v-else-if="!latestReview && !registrationLogs.length && !reviewRuns.length">
                 <div class="flex flex-col items-center py-12 text-center text-base-content/40">
                   <Icon name="lucide:bot" class="mb-3 h-10 w-10" />
@@ -528,6 +535,18 @@
               </template>
               <template v-else>
 
+                <section v-if="oversight && selected" class="rounded-xl border border-primary/25 bg-primary/5 p-4 text-left">
+                  <label v-if="approvals.length > 1" class="mb-3 block text-sm font-semibold">
+                    Select a certificate to review
+                    <select v-model="selectedId" class="select mt-1 w-full">
+                      <option v-for="entry in approvals" :key="entry.id" :value="entry.id">
+                        {{ entry.category_code }} / {{ entry.certificate_number }}
+                      </option>
+                    </select>
+                  </label>
+                  <h3 class="font-bold">{{ selected.category_code }} &middot; {{ selected.category }}</h3>
+                  <p class="mt-1 text-sm">{{ selected.year }} &middot; Certificate {{ selected.certificate_number }} &middot; Approved {{ formatDate(selected.approved_at || latestReview.created_at) }}</p>
+                </section>
                 <!-- AI execution history -->
                 <div v-if="reviewRuns.length" class="rounded-xl border border-base-200 text-left">
                   <div class="border-b border-base-200 px-4 py-3 flex items-center justify-between">
@@ -697,6 +716,10 @@
                     <code class="text-xs font-mono font-semibold">{{ latestReview.certificate_number }}</code>
                   </div>
                 </div>
+
+                <ApprovalOversight v-if="oversight && selected && canProcess" :key="selected.id"
+                  :registration="selected" :review="latestReview" :company-id="item.company_id"
+                  :comments="comments" :comments-error="commentsError" @saved="oversightSaved" />
 
                 <!-- Profile Summary -->
                 <div v-if="profileAnalysis" class="rounded-xl border border-base-200 text-left">
@@ -871,13 +894,13 @@
 
         <div class="shrink-0 border-t border-base-200 bg-base-100 px-6 py-3 flex items-center justify-end gap-2">
           <button
-            v-if="canProcess && profile?.profile_update && profile.can_restore_profile"
+            v-if="!oversight && canProcess && profile?.profile_update && profile.can_restore_profile"
             type="button" class="btn btn-error btn-outline btn-sm" :disabled="rejecting || approving"
             @click="openRejection"
           >
             Reject update
           </button>
-          <button v-if="canProcess" :disabled="rejecting || !profile || !!profile.missing_documents?.length" class="btn btn-success btn-sm gap-1" @click="openApproveConfirm">
+          <button v-if="!oversight && canProcess" :disabled="rejecting || !profile || !!profile.missing_documents?.length" class="btn btn-success btn-sm gap-1" @click="openApproveConfirm">
             <Icon name="lucide:check-circle" class="h-4 w-4" />
             {{ profile?.profile_update ? 'Approve profile update' : 'Approve' }}
           </button>
@@ -957,10 +980,12 @@
 </template>
 
 <script setup>
+import ApprovalOversight from './ApprovalOversight.vue'
 import ProfileComparison from './ProfileComparison.vue'
 
 const props = defineProps({
   item: { type: Object, required: true },
+  oversight: Boolean,
   autoOpen: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
 })
@@ -1038,12 +1063,29 @@ const commentsLoading = ref(false)
 const commentSaving = ref(false)
 const newComment = reactive({ comment: '', area: '', notify_supplier: false })
 
-const registrationLogs = ref([])
+const allLogs = ref([])
+const selectedId = ref(null)
+const commentsError = ref(false)
+const approvals = computed(() => (profile.value?.registrations ?? [])
+  .filter(row => props.item.ai_registration_ids?.includes(row.id) && row.approval_status === 'APPROVED' && row.certificate_number)
+  .map(row => ({
+    ...row,
+    review: registrationReviews.value.find(review => review.result === 'APPROVED' && review.certificate_number === row.certificate_number),
+  })).filter(row => row.review))
+const selected = computed(() => approvals.value.find(entry => entry.id === selectedId.value) ?? approvals.value[0])
+const registrationLogs = computed(() => props.oversight
+  ? allLogs.value.filter(log => log.review_run_id && log.review_run_id === selected.value?.review.review_run_id)
+  : allLogs.value)
+async function oversightSaved(reopened) {
+  document.getElementById(modalId.value)?.close()
+  toast.success({ title: 'Review saved', message: reopened ? 'Certificate returned for manual review.' : 'Approval confirmed.', position: 'topRight', layout: 2 })
+  await store.refresh()
+}
 const registrationReviews = ref([])
 const reviewRuns = ref([])
 const logsLoading = ref(false)
 
-const latestReview = computed(() => registrationReviews.value[0] ?? null)
+const latestReview = computed(() => props.oversight ? selected.value?.review : registrationReviews.value[0] ?? null)
 
 const comparisonStatusClass = (status) => {
   if (status === 'MATCH') return 'badge-success'
@@ -1073,11 +1115,12 @@ const loadLogs = async () => {
   const [logsResult, reviewsResult, runsResult] = await Promise.all([
     store.getRegistrationLogs(props.item.company_id),
     store.getRegistrationReviews(props.item.company_id),
-    store.getRegistrationReviewRuns(props.item.company_id),
+    props.oversight ? loadComments() : store.getRegistrationReviewRuns(props.item.company_id),
   ])
-  if (logsResult.ok) registrationLogs.value = logsResult.data
-  if (reviewsResult.ok) registrationReviews.value = reviewsResult.data
-  if (runsResult.ok) reviewRuns.value = runsResult.data
+  allLogs.value = logsResult.ok ? logsResult.data : []
+  registrationReviews.value = reviewsResult.ok ? reviewsResult.data : []
+  selectedId.value = approvals.value[0]?.id ?? null
+  if (runsResult?.ok) reviewRuns.value = runsResult.data
   logsLoading.value = false
 }
 
@@ -1130,6 +1173,7 @@ const viewShareholderDocument = async (shareholderId) => {
 }
 
 const tabs = computed(() => [
+  ...(props.oversight ? [{ key: 'ai_review', label: 'AI approval', icon: 'lucide:bot' }] : []),
   ...(profile.value?.profile_update ? [{
     key: 'changes',
     label: 'Profile changes',
@@ -1143,14 +1187,15 @@ const tabs = computed(() => [
   { key: 'shareholders', label: 'Shareholders', icon: 'lucide:users', count: profile.value?.shareholders?.length },
   ...(profile.value?.bank_details ? [{ key: 'bank', label: 'Bank details', icon: 'lucide:landmark' }] : []),
   { key: 'portfolio', label: 'Portfolio', icon: 'lucide:briefcase' },
-  { key: 'ai_review', label: 'AI Review', icon: 'lucide:bot', count: actionItems.value.length || undefined },
+  ...(!props.oversight ? [{ key: 'ai_review', label: 'AI Review', icon: 'lucide:bot', count: actionItems.value.length || undefined }] : []),
   { key: 'comments', label: 'Comments', icon: 'lucide:message-square', count: comments.value.length || undefined },
 ])
 
 const loadComments = async () => {
   commentsLoading.value = true
   const { ok, data } = await store.getComments(props.item.company_id)
-  if (ok) comments.value = data
+  commentsError.value = !ok
+  comments.value = ok ? data : []
   commentsLoading.value = false
 }
 
@@ -1173,7 +1218,7 @@ const submitComment = async () => {
 
 watch(activeTab, (tab) => {
   if (tab === 'comments' && profile.value) loadComments()
-  if (tab === 'ai_review' && profile.value) loadLogs()
+  if (tab === 'ai_review' && profile.value && !props.oversight) loadLogs()
 })
 
 const open = async () => {
@@ -1182,7 +1227,11 @@ const open = async () => {
   activeTab.value = 'overview'
   loading.value = true
   profile.value = await store.fetchOne(props.item.company_id)
-  if (profile.value?.profile_update) activeTab.value = 'changes'
+  if (props.oversight && profile.value) {
+    activeTab.value = 'ai_review'
+    await loadLogs()
+  }
+  else if (profile.value?.profile_update) activeTab.value = 'changes'
   loading.value = false
 }
 

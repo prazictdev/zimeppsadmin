@@ -7,7 +7,7 @@ export const useRegistrationStore = defineStore('registration', () => {
   const actioningUsers = ref([])
   const actioningUsersLoading = ref(false)
 
-  const { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns } = useRegistrationHelper()
+  const { recordOversight, getSupplierRegistrations, getSupplierRegistration, getActioningUsers, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns } = useRegistrationHelper()
   const toast = useToast()
 
   let requestId = 0
@@ -68,5 +68,5 @@ export const useRegistrationStore = defineStore('registration', () => {
     return true
   }
 
-  return { refresh, items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
+  return { recordOversight, refresh, items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
 })

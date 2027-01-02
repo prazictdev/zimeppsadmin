@@ -45,7 +45,7 @@
             <th><button class="flex items-center gap-1" @click="setSort('verification_stage')">Verification <SortIcon column="verification_stage" /></button></th>
             <th><button class="flex items-center gap-1" @click="setSort('status_age_seconds')">{{ approved ? "Approved on" : "Waiting" }} <SortIcon column="status_age_seconds" /></button></th>
             <th><button class="flex items-center gap-1" @click="setSort('assigned_user')">Actioning officer <SortIcon column="assigned_user" /></button></th>
-            <th v-if="reviewable" class="text-right">Actions</th>
+            <th v-if="showActions" class="text-right">Actions</th>
           </tr></thead>
           <tbody>
             <tr v-for="item in sortedItems" :key="item.id" class="border-base-200 hover:bg-base-200/30">
@@ -59,9 +59,15 @@
               <td v-if="approved" class="py-2 text-xs">{{ item.status_entered_at ? new Date(item.status_entered_at).toLocaleDateString('en-ZW') : 'Unavailable' }}</td>
               <td v-else class="py-2"><span :class="['badge badge-xs gap-1 border-0', decayBadgeClass(item)]" :title="statusEnteredTitle(item)"><Icon name="lucide:timer" class="h-3 w-3" />{{ statusAge(item) }}</span><p class="mt-1 text-[0.62rem] text-base-content/40">in current stage</p></td>
               <td class="py-2"><div v-if="item.assignment?.assigned_user" class="flex max-w-44 items-center gap-1.5" :title="`Assigned to ${fullName(item.assignment.assigned_user)}`"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[0.55rem] font-bold text-violet-700">{{ initials(fullName(item.assignment.assigned_user)) }}</span><span class="truncate text-[0.68rem] font-semibold">{{ fullName(item.assignment.assigned_user) }}</span></div><span v-else class="flex items-center gap-1 text-[0.68rem] font-semibold text-warning"><Icon name="lucide:user-round-x" class="h-3.5 w-3.5" />{{ reviewable ? 'Unassigned' : 'N/A' }}</span></td>
-              <td v-if="reviewable" class="py-2 text-right"><div class="flex justify-end gap-1"><RegistrationsSuppliersAssign v-if="canAssign" compact :company="item" :year="year" /><RegistrationsSuppliersShow v-if="canProcess" compact :item="item" :auto-open="isLinkedTask(item)" /></div></td>
+              <td v-if="showActions" class="py-2 text-right">
+                <div class="flex justify-end gap-1">
+                  <RegistrationsSuppliersAssign v-if="reviewable && canAssign" compact :company="item" :year="year" />
+                  <RegistrationsSuppliersShow v-if="reviewable && canProcess" compact :item="item" :auto-open="isLinkedTask(item)" />
+                  <RegistrationsSuppliersShow v-else-if="canProcess && item.ai_registration_ids?.length" oversight :item="item" />
+                </div>
+              </td>
             </tr>
-            <tr v-if="sortedItems.length === 0"><td :colspan="reviewable ? 7 : 6" class="h-48 text-center"><Icon name="lucide:shield-check" class="mx-auto h-8 w-8 text-base-content/20" /><p class="mt-2 text-sm font-semibold text-base-content/55">{{ search ? 'No matching applications' : 'No suppliers in this group' }}</p></td></tr>
+            <tr v-if="sortedItems.length === 0"><td :colspan="showActions ? 7 : 6" class="h-48 text-center"><Icon name="lucide:shield-check" class="mx-auto h-8 w-8 text-base-content/20" /><p class="mt-2 text-sm font-semibold text-base-content/55">{{ search ? 'No matching applications' : 'No suppliers in this group' }}</p></td></tr>
           </tbody>
         </table>
       </div>
@@ -112,6 +118,7 @@ const statistics = [
 ]
 const activeStat = computed(() => statistics.find(stat => stat.key === filter.value))
 const reviewable = computed(() => ['awaiting', 'profile_updates', 'assigned'].includes(filter.value))
+const showActions = computed(() => reviewable.value || (props.canProcess && ['ai', 'approved'].includes(filter.value)))
 const approved = computed(() => ['manual', 'ai', 'approved'].includes(filter.value))
 
 const sortedItems = computed(() => [...store.items].sort((left, right) => {
@@ -156,7 +163,7 @@ watch(search, () => {
 function isLinkedTask(item) { return Number(route.query.company) === Number(item.company_id) }
 function initials(name) { return String(name || 'S').split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() }
 function fullName(user) { return [user?.name, user?.lastname].filter(Boolean).join(' ') || user?.email || '' }
-function reviewSignal(item) { if (item.latest_review_run?.status === 'FAILED') return item.latest_review_run.error || 'Automatic verification failed'; if (item.latest_review_run?.decision === 'DEFERRED') return 'Automatic verification was inconclusive'; return '' }
+function reviewSignal(item) { if (item.reopened_for_review) return 'Reopened by officer'; if (item.latest_review_run?.status === 'FAILED') return item.latest_review_run.error || 'Automatic verification failed'; if (item.latest_review_run?.decision === 'DEFERRED') return 'Automatic verification was inconclusive'; return '' }
 function statusAgeSeconds(item) { if (item.status_entered_at) return Math.max(0, Math.floor((clock.value - new Date(item.status_entered_at).getTime()) / 1000)); return Math.max(0, Number(item.status_age_seconds || 0)) }
 function statusAge(item) { const seconds = statusAgeSeconds(item); if (seconds < 60) return '<1m'; if (seconds < 3600) return `${Math.floor(seconds / 60)}m`; if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`; return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h` }
 function decayBadgeClass(item) { const hours = statusAgeSeconds(item) / 3600; if (hours >= 72) return 'bg-red-100 text-red-800'; if (hours >= 24) return 'bg-amber-100 text-amber-900'; if (hours >= 4) return 'bg-yellow-100 text-yellow-900'; return 'bg-emerald-100 text-emerald-800' }

@@ -155,5 +155,14 @@ export const useRegistrationHelper = () => {
     }
   }
 
-  return { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, getRegistrationAnalytics, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
+  const recordOversight = async (companyId, body) => {
+    try {
+      await client('/api/v1/registrations/suppliers/' + companyId + '/oversight', { method: 'POST', body, retry: 0 })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: extractError(err, 'Could not save the review. Refresh and try again.') }
+    }
+  }
+
+  return { recordOversight, getSupplierRegistrations, getSupplierRegistration, getActioningUsers, getRegistrationAnalytics, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
 }
