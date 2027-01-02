@@ -21,8 +21,6 @@
       :canProcess="canProcess"
       :can-assign="canAssign"
     />
-
-    <Loader :loading="store.loading" />
   </div>
 </template>
 
