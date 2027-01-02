@@ -44,9 +44,11 @@
           <tbody>
             <tr v-for="item in sortedItems" :key="item.id" class="border-base-200 hover:bg-base-200/30">
               <td class="max-w-64 py-2"><div class="flex items-center gap-2"><span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-[0.65rem] font-bold text-primary">{{ initials(item.company_name) }}</span><div class="min-w-0"><p class="truncate text-xs font-bold" :title="item.company_name">{{ item.company_name ?? 'Unnamed supplier' }}</p><p class="truncate text-[0.65rem] text-base-content/45">{{ item.reg_number ?? 'No registration number' }}</p></div></div></td>
-              <td class="py-2"><p class="max-w-44 truncate text-xs font-medium" :title="item.supplier_group">{{ item.supplier_group ?? 'Unclassified' }}</p><p class="text-[0.65rem] text-base-content/45">{{ item.category_count ?? 0 }} categories</p></td>
-              <td class="py-2"><p class="font-mono text-[0.68rem] font-semibold">{{ item.invoice_number ?? '—' }}</p><p class="text-[0.65rem] text-base-content/45">{{ paymentAge(item) }}</p></td>
-              <td class="py-2"><span :class="['badge badge-xs gap-1 border-0 font-semibold', stageMeta(item).badgeClass]"><span :class="['h-1.5 w-1.5 rounded-full', stageMeta(item).dotClass]" />{{ stageMeta(item).shortLabel }}</span><p v-if="reviewSignal(item)" class="mt-1 max-w-52 truncate text-[0.65rem] font-medium text-error" :title="reviewSignal(item)">{{ reviewSignal(item) }}</p></td>
+              <td class="py-2"><p class="max-w-44 truncate text-xs font-medium" :title="item.supplier_group">{{ item.supplier_group ?? 'Unclassified' }}</p><p class="text-[0.65rem] text-base-content/45">{{ item.profile_update ? item.profile_update.sections.join(', ') : (item.category_count ?? 0) + ' categories' }}</p></td>
+              <td v-if="item.profile_update && !item.invoice_number" class="py-2 text-xs">Existing registration</td>
+              <td v-else class="py-2"><p class="font-mono text-[0.68rem] font-semibold">{{ item.invoice_number ?? '—' }}</p><p class="text-[0.65rem] text-base-content/45">{{ paymentAge(item) }}</p></td>
+              <td class="py-2"><span :class="['badge badge-xs gap-1 border-0 font-semibold', stageMeta(item).badgeClass]"><span :class="['h-1.5 w-1.5 rounded-full', stageMeta(item).dotClass]" />{{ stageMeta(item).shortLabel }}</span>
+                <p v-if="item.profile_update" class="mt-1 text-xs font-bold text-primary">Profile update</p><p v-if="reviewSignal(item)" class="mt-1 max-w-52 truncate text-[0.65rem] font-medium text-error" :title="reviewSignal(item)">{{ reviewSignal(item) }}</p></td>
               <td class="py-2"><span :class="['badge badge-xs gap-1 border-0', decayBadgeClass(item)]" :title="statusEnteredTitle(item)"><Icon name="lucide:timer" class="h-3 w-3" />{{ statusAge(item) }}</span><p class="mt-1 text-[0.62rem] text-base-content/40">in current stage</p></td>
               <td class="py-2"><div v-if="item.assignment?.assigned_user" class="flex max-w-44 items-center gap-1.5" :title="`Assigned to ${fullName(item.assignment.assigned_user)}`"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 text-[0.55rem] font-bold text-violet-700">{{ initials(fullName(item.assignment.assigned_user)) }}</span><span class="truncate text-[0.68rem] font-semibold">{{ fullName(item.assignment.assigned_user) }}</span></div><span v-else class="flex items-center gap-1 text-[0.68rem] font-semibold text-warning"><Icon name="lucide:user-round-x" class="h-3.5 w-3.5" />Unassigned</span></td>
               <td class="py-2 text-right"><div class="flex justify-end gap-1"><RegistrationsSuppliersAssign v-if="canAssign" compact :company="item" :year="year" /><RegistrationsSuppliersShow v-if="canProcess" compact :item="item" :auto-open="isLinkedTask(item)" /></div></td>
@@ -88,7 +90,7 @@ const stages = [
 const filteredItems = computed(() => {
   const needle = search.value.toLowerCase()
   if (!needle) return store.items
-  return store.items.filter(item => [item.company_name, item.reg_number, item.invoice_number, item.supplier_group, fullName(item.assignment?.assigned_user)].some(value => String(value ?? '').toLowerCase().includes(needle)))
+  return store.items.filter(item => [item.company_name, item.profile_update ? 'Profile update' : null, item.reg_number, item.invoice_number, item.supplier_group, fullName(item.assignment?.assigned_user)].some(value => String(value ?? '').toLowerCase().includes(needle)))
 })
 
 const statistics = computed(() => [

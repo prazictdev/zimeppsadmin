@@ -7,7 +7,7 @@ export const useRegistrationStore = defineStore('registration', () => {
   const actioningUsers = ref([])
   const actioningUsersLoading = ref(false)
 
-  const { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns } = useRegistrationHelper()
+  const { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns } = useRegistrationHelper()
   const toast = useToast()
 
   const fetchAll = async (params = {}) => {
@@ -58,5 +58,5 @@ export const useRegistrationStore = defineStore('registration', () => {
     return true
   }
 
-  return { items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
+  return { items, pagination, loading, actioningUsers, actioningUsersLoading, fetchAll, fetchOne, fetchActioningUsers, assignActioningOfficer, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
 })

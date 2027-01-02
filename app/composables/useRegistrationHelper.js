@@ -105,9 +105,21 @@ export const useRegistrationHelper = () => {
     }
   }
 
-  const approveRegistration = async (companyId) => {
+  const rejectProfileUpdate = async (companyId, revision, reason) => {
     try {
-      const data = await client(`/api/v1/registrations/suppliers/${companyId}/approve`, { method: 'POST' })
+      await client(`/api/v1/registrations/suppliers/${companyId}/reject-profile-update`, {
+        method: 'POST',
+        body: { profile_revision: revision, reason },
+      })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: extractError(err, 'Could not reject the profile update.') }
+    }
+  }
+
+  const approveRegistration = async (companyId, profileRevision) => {
+    try {
+      const data = await client(`/api/v1/registrations/suppliers/${companyId}/approve`, { method: 'POST', body: { profile_revision: profileRevision } })
       return { ok: true, data: data?.data ?? null, error: null }
     } catch (err) {
       return { ok: false, data: null, error: extractError(err, 'Failed to approve registration.') }
@@ -141,5 +153,5 @@ export const useRegistrationHelper = () => {
     }
   }
 
-  return { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, getRegistrationAnalytics, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
+  return { getSupplierRegistrations, getSupplierRegistration, getActioningUsers, getRegistrationAnalytics, assignSupplierRegistration, fetchDocumentUrl, fetchDirectorDocumentUrl, fetchShareholderDocumentUrl, getComments, postComment, rejectProfileUpdate, approveRegistration, getRegistrationLogs, getRegistrationReviews, getRegistrationReviewRuns }
 }

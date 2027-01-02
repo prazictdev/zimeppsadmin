@@ -72,6 +72,17 @@
           </button>
         </div>
 
+        <div v-if="profile?.profile_update" role="status" class="border-b border-info/30 bg-info/10 px-6 py-3 text-sm">
+          <p class="font-bold">Profile update awaiting verification</p>
+          <p>Review the changes to {{ profile.profile_update.sections.join(', ') }}. Approval covers this update only.</p>
+          <p v-if="!profile.can_restore_profile" class="mt-1 text-warning">
+            The approved records were not saved for this older request. Use Comments to request corrections.
+          </p>
+          <p v-if="profile.missing_documents?.length" class="mt-1 font-semibold text-error">
+            Required before approval - {{ profile.missing_documents.join(', ') }}
+          </p>
+        </div>
+
         <!-- Loading -->
         <div v-if="loading" class="flex flex-1 items-center justify-center">
           <span class="loading loading-spinner loading-lg" />
@@ -79,8 +90,8 @@
 
         <template v-else-if="profile">
           <!-- Tabs -->
-          <div class="shrink-0 border-b border-base-200 bg-base-100 px-6">
-            <div role="tablist" class="tabs tabs-bordered -mb-px">
+          <div class="shrink-0 overflow-x-auto border-b border-base-200 bg-base-100 px-6">
+            <div role="tablist" class="tabs tabs-bordered min-w-max flex-nowrap">
               <button
                 v-for="tab in tabs"
                 :key="tab.key"
@@ -99,6 +110,8 @@
           <!-- Tab content -->
           <div class="flex-1 overflow-y-auto px-6 py-5">
 
+            <ProfileComparison v-if="activeTab === 'changes'" :groups="profile.profile_comparison" />
+
             <!-- Overview -->
             <div v-if="activeTab === 'overview'" class="space-y-4">
               <!-- Company Details -->
@@ -115,6 +128,18 @@
                     <tr>
                       <td class="text-sm text-base-content/50">Registration Number</td>
                       <td><code class="rounded bg-base-200 px-1.5 py-0.5 text-xs font-mono">{{ profile.reg_number ?? '—' }}</code></td>
+                    </tr>
+                    <tr>
+                      <td class="text-sm text-base-content/50">Company number</td>
+                      <td>{{ profile.company_number || 'Unavailable' }}</td>
+                    </tr>
+                    <tr>
+                      <td class="text-sm text-base-content/50">Customer type</td>
+                      <td>{{ profile.customer_type || 'Unclassified' }}</td>
+                    </tr>
+                    <tr>
+                      <td class="text-sm text-base-content/50">Registration document type</td>
+                      <td>{{ profile.document_type || 'All documents' }}</td>
                     </tr>
                     <tr>
                       <td class="text-sm text-base-content/50">Supplier Group</td>
@@ -394,6 +419,19 @@
             </div>
 
             <!-- Portfolio -->
+            <div v-if="activeTab === 'bank'" class="overflow-x-auto rounded-xl border border-base-200">
+              <table class="table table-sm">
+                <thead><tr><th>Bank</th><th>Branch</th><th>Account name</th><th>Account number</th><th>Currency</th></tr></thead>
+                <tbody>
+                  <tr v-for="bank in profile.bank_details" :key="bank.id">
+                    <td>{{ bank.bank }}</td><td>{{ bank.branch }} {{ bank.branch_code }}</td>
+                    <td>{{ bank.account_name }}</td><td>{{ bank.account_number }}</td><td>{{ bank.currency }}</td>
+                  </tr>
+                  <tr v-if="!profile.bank_details?.length"><td colspan="5">No bank accounts recorded.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
             <div v-if="activeTab === 'portfolio'">
               <div v-if="!profile.portfolio" class="py-8 text-left text-sm text-base-content/40">
                 <Icon name="lucide:briefcase" class="mb-2 h-6 w-6" />
@@ -832,15 +870,48 @@
         </template>
 
         <div class="shrink-0 border-t border-base-200 bg-base-100 px-6 py-3 flex items-center justify-end gap-2">
-          <button v-if="canProcess" class="btn btn-success btn-sm gap-1" @click="openApproveConfirm">
+          <button
+            v-if="canProcess && profile?.profile_update && profile.can_restore_profile"
+            type="button" class="btn btn-error btn-outline btn-sm" :disabled="rejecting || approving"
+            @click="openRejection"
+          >
+            Reject update
+          </button>
+          <button v-if="canProcess" :disabled="rejecting || !profile || !!profile.missing_documents?.length" class="btn btn-success btn-sm gap-1" @click="openApproveConfirm">
             <Icon name="lucide:check-circle" class="h-4 w-4" />
-            Approve
+            {{ profile?.profile_update ? 'Approve profile update' : 'Approve' }}
           </button>
           <button class="btn btn-sm" :onclick="`document.getElementById('${modalId}').close()`">Close</button>
         </div>
       </div>
       <form method="dialog" class="modal-backdrop">
         <button>close</button>
+      </form>
+    </dialog>
+
+    <dialog ref="rejectDialog" class="modal" @cancel="rejecting && $event.preventDefault()">
+      <form class="modal-box max-w-lg space-y-4 text-left" @submit.prevent="confirmReject">
+        <h3 class="text-lg font-bold">Reject profile update?</h3>
+        <p class="text-sm">
+          This restores the previous approved details for <strong>{{ profile?.name }}</strong>,
+          including any replaced or removed documents. The registration stays valid.
+        </p>
+        <label class="block">
+          <span class="mb-2 block text-sm font-semibold">Reason for rejection (required)</span>
+          <textarea
+            v-model="reason" class="textarea w-full" rows="5" maxlength="2000" required :disabled="rejecting"
+            placeholder="Explain what needs to be corrected before resubmission."
+          />
+          <span class="text-xs text-base-content/70">The supplier will receive this message in the portal and by email.</span>
+        </label>
+        <p v-if="rejectError" role="alert" class="text-sm text-error">{{ rejectError }}</p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-sm" :disabled="rejecting" @click="rejectDialog.close()">Cancel</button>
+          <button class="btn btn-error btn-sm" :disabled="rejecting || !reason.trim()">
+            <span v-if="rejecting" class="loading loading-spinner loading-xs" />
+            Reject and restore profile
+          </button>
+        </div>
       </form>
     </dialog>
 
@@ -853,11 +924,15 @@
           </div>
           <div class="text-left">
             <h3 class="text-base font-bold">Confirm Approval</h3>
-            <p class="mt-2 text-sm text-base-content/70 leading-relaxed">
+            <p v-if="profile?.profile_update" class="mt-2 text-sm">
+              Confirm you have verified the updated profile for <strong>{{ profile.name }}</strong>.
+              The existing registration and payment will remain unchanged.
+            </p>
+            <p v-else class="mt-2 text-sm text-base-content/70 leading-relaxed">
               Please confirm that you have completed all required checks and that
               <strong>{{ profile?.name }}</strong> meets all the criteria to be added to the approved suppliers list.
             </p>
-            <ul class="mt-3 space-y-1 text-sm text-base-content/60">
+            <ul v-if="!profile?.profile_update" class="mt-3 space-y-1 text-sm text-base-content/60">
               <li class="flex items-center gap-2"><Icon name="lucide:check" class="h-3.5 w-3.5 text-success shrink-0" /> All documents have been verified</li>
               <li class="flex items-center gap-2"><Icon name="lucide:check" class="h-3.5 w-3.5 text-success shrink-0" /> Directors and shareholders have been confirmed</li>
               <li class="flex items-center gap-2"><Icon name="lucide:check" class="h-3.5 w-3.5 text-success shrink-0" /> Payment has been processed and confirmed</li>
@@ -882,6 +957,8 @@
 </template>
 
 <script setup>
+import ProfileComparison from './ProfileComparison.vue'
+
 const props = defineProps({
   item: { type: Object, required: true },
   autoOpen: { type: Boolean, default: false },
@@ -905,13 +982,43 @@ const viewerModalId = computed(() => `reg_doc_viewer_${props.item.id}`)
 const approveModalId = computed(() => `reg_approve_modal_${props.item.id}`)
 
 const approving = ref(false)
+const rejectDialog = ref(null)
+const reason = ref('')
+const rejecting = ref(false)
+const rejectError = ref('')
+const toast = useToast()
+
+function openRejection() {
+  reason.value = ''
+  rejectError.value = ''
+  rejectDialog.value.showModal()
+}
+
+async function confirmReject() {
+  if (rejecting.value || !reason.value.trim()) return
+  rejecting.value = true
+  rejectError.value = ''
+  try {
+    const result = await store.rejectProfileUpdate(props.item.company_id, profile.value.profile_update.revision, reason.value.trim())
+    if (!result.ok) {
+      rejectError.value = result.error
+      return
+    }
+    rejectDialog.value.close()
+    document.getElementById(modalId.value).close()
+    toast.success({ title: 'Profile restored', message: 'The supplier notification has been queued.', position: 'topRight', layout: 2 })
+    await store.fetchAll({ year: new Date().getFullYear() })
+  } finally {
+    rejecting.value = false
+  }
+}
 
 const openApproveConfirm = () => document.getElementById(approveModalId.value).showModal()
 const closeApproveConfirm = () => document.getElementById(approveModalId.value).close()
 
 const confirmApprove = async () => {
   approving.value = true
-  const { ok, error } = await store.approveRegistration(props.item.company_id)
+  const { ok, error } = await store.approveRegistration(props.item.company_id, profile.value?.profile_update?.revision)
   approving.value = false
   if (ok) {
     closeApproveConfirm()
@@ -1023,11 +1130,18 @@ const viewShareholderDocument = async (shareholderId) => {
 }
 
 const tabs = computed(() => [
+  ...(profile.value?.profile_update ? [{
+    key: 'changes',
+    label: 'Profile changes',
+    icon: 'lucide:columns-2',
+    count: profile.value.profile_comparison?.filter(group => group.status !== 'Unchanged').length,
+  }] : []),
   { key: 'overview', label: 'Overview', icon: 'lucide:building-2' },
   { key: 'categories', label: 'Categories', icon: 'lucide:tag', count: profile.value?.registrations?.length },
   { key: 'documents', label: 'Documents', icon: 'lucide:file-text', count: profile.value?.documents?.length },
   { key: 'directors', label: 'Directors', icon: 'lucide:user-check', count: profile.value?.directors?.length },
   { key: 'shareholders', label: 'Shareholders', icon: 'lucide:users', count: profile.value?.shareholders?.length },
+  ...(profile.value?.bank_details ? [{ key: 'bank', label: 'Bank details', icon: 'lucide:landmark' }] : []),
   { key: 'portfolio', label: 'Portfolio', icon: 'lucide:briefcase' },
   { key: 'ai_review', label: 'AI Review', icon: 'lucide:bot', count: actionItems.value.length || undefined },
   { key: 'comments', label: 'Comments', icon: 'lucide:message-square', count: comments.value.length || undefined },
@@ -1064,9 +1178,11 @@ watch(activeTab, (tab) => {
 
 const open = async () => {
   document.getElementById(modalId.value).showModal()
-  if (profile.value) return
+  profile.value = null
+  activeTab.value = 'overview'
   loading.value = true
   profile.value = await store.fetchOne(props.item.company_id)
+  if (profile.value?.profile_update) activeTab.value = 'changes'
   loading.value = false
 }
 
