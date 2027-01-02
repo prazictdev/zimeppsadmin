@@ -14,7 +14,9 @@
             <p v-if="row.glcode" class="text-xs text-base-content/60">{{ row.glcode }}</p>
           </th>
           <td v-for="code in currencies" :key="code" class="text-right tabular-nums">
-            <strong>{{ money(row.totals[code]) }}</strong>
+            <button type="button" :disabled="!row.totals[code]?.count" class="amount-link"
+              :aria-label="'View ' + code + ' invoices for ' + row.name"
+              @click="$emit('inspect', code, row)">{{ money(row.totals[code]) }}</button>
             <p class="whitespace-nowrap text-xs text-base-content/65">{{ count(row.totals[code]) }}</p>
           </td>
         </tr>
@@ -22,7 +24,9 @@
       </tbody>
       <tfoot v-if="rows.length" class="bg-base-200/40 text-sm text-base-content">
         <tr><th class="pl-5">Total</th><td v-for="code in currencies" :key="code" class="text-right tabular-nums">
-          {{ money(totals[code]) }}<p class="whitespace-nowrap text-xs font-normal">{{ count(totals[code]) }}</p>
+          <button type="button" :disabled="!totals[code]?.count" class="amount-link"
+            :aria-label="'View all ' + code + ' invoices'" @click="$emit('inspect', code)">{{ money(totals[code]) }}</button>
+          <p class="whitespace-nowrap text-xs font-normal">{{ count(totals[code]) }}</p>
         </td></tr>
       </tfoot>
     </table>
@@ -30,6 +34,7 @@
 </template>
 
 <script setup>
+defineEmits(['inspect'])
 defineProps({ rows: Array, totals: [Object, Array], currencies: Array, empty: String })
 const money = cell => ((cell?.amount_cents ?? 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const count = cell => (cell?.count ?? 0).toLocaleString('en-GB') + (cell?.count === 1 ? ' invoice' : ' invoices')
