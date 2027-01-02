@@ -12,7 +12,8 @@
       </div>
     </header>
 
-    <DashboardsRegulator :section="section" :selected-year="selectedYear" :refresh-key="refreshKey" @loading-change="loading = $event" />
+    <DashboardsRevenue v-if="section === 'payments'" :selected-year="selectedYear" :refresh-key="refreshKey" @loading-change="loading = $event" />
+    <DashboardsRegulator v-else :section="section" :selected-year="selectedYear" :refresh-key="refreshKey" @loading-change="loading = $event" />
   </div>
 </template>
 

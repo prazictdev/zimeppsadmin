@@ -101,7 +101,7 @@
       </DashboardSection>
 
       <DashboardSection
-        v-if="section === 'all' || section === 'payments'"
+        v-if="section === 'all'"
         eyebrow="Finance"
         title="Payment and verification channels"
         description="Verified payment totals split by online settlement and bank verification route."
